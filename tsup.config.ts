@@ -6,14 +6,16 @@ export default defineConfig([
   {
     entry: {cli: 'src/cli.tsx'},
     format: ['esm'],
-    target: 'node18',
+    target: 'node20',
+    treeshake: true,
     clean: false,
     banner: {js: '#!/usr/bin/env node'},
   },
   {
     entry: {'desktop/main': 'src/desktop/main.ts'},
     format: ['esm'],
-    target: 'node18',
+    target: 'node20',
+    treeshake: true,
     clean: false,
     external: ['electron', 'ffmpeg-static'],
     onSuccess: async () => {
@@ -25,7 +27,8 @@ export default defineConfig([
   {
     entry: {'desktop/preload': 'src/desktop/preload.ts'},
     format: ['cjs'],
-    target: 'node18',
+    target: 'node20',
+    treeshake: true,
     clean: false,
     external: ['electron'],
     outExtension: () => ({js: '.cjs'}),

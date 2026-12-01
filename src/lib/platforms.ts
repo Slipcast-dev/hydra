@@ -3,6 +3,10 @@ export type Platform = {
   label: string
 }
 
+const MAX_URL_LENGTH = 4096
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARS = /[\u0000-\u001F\u007F]/
+
 const PLATFORMS: Array<{hosts: string[]; platform: Platform}> = [
   {hosts: ['youtube.com', 'youtu.be', 'music.youtube.com'], platform: {key: 'youtube', label: 'YouTube'}},
   {hosts: ['x.com', 'twitter.com'], platform: {key: 'x', label: 'X / Twitter'}},
@@ -32,11 +36,24 @@ export function detectPlatform(url: string): Platform {
   return {key: 'generic', label: hostname}
 }
 
-export function isProbablyUrl(input: string): boolean {
+function parseSafeUrl(input: string): URL | null {
+  const trimmed = input.trim()
+  if (!trimmed || trimmed.length > MAX_URL_LENGTH || CONTROL_CHARS.test(trimmed)) return null
   try {
-    const u = new URL(input.trim())
-    return u.protocol === 'http:' || u.protocol === 'https:'
+    const parsed = new URL(trimmed)
+    if (!parsed.hostname || parsed.username || parsed.password) return null
+    return parsed
   } catch {
-    return false
+    return null
   }
+}
+
+export function isProbablyUrl(input: string): boolean {
+  const parsed = parseSafeUrl(input)
+  return parsed !== null && (parsed.protocol === 'http:' || parsed.protocol === 'https:')
+}
+
+export function isHttpsUrl(input: string): boolean {
+  const parsed = parseSafeUrl(input)
+  return parsed !== null && parsed.protocol === 'https:'
 }

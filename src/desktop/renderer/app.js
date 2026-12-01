@@ -106,8 +106,17 @@ function updateClipboardBanner() {
   }
 }
 
+function setMetaSpinner(message) {
+  const spinner = document.createElement('span')
+  spinner.className = 'spinner'
+  spinner.setAttribute('aria-hidden', 'true')
+  const text = document.createElement('span')
+  text.textContent = message
+  downloadMetaEl.replaceChildren(spinner, text)
+}
+
 function renderHistory(entries) {
-  historyList.innerHTML = ''
+  historyList.replaceChildren()
   const visible = entries.slice(0, 6)
   historyBlock.classList.toggle('hidden', visible.length === 0)
   for (const entry of visible) {
@@ -145,7 +154,7 @@ function renderHistory(entries) {
 }
 
 function renderChoices(choices) {
-  choicesList.innerHTML = ''
+  choicesList.replaceChildren()
   selectedChoiceIndex = 0
 
   for (const choice of choices) {
@@ -251,7 +260,7 @@ async function startDownload() {
   progressFill.classList.remove('indeterminate')
   progressFill.style.width = '0%'
   progressPercent.textContent = '0%'
-  downloadMetaEl.innerHTML = '<span class="spinner" aria-hidden="true"></span><span>запуск загрузки…</span>'
+  setMetaSpinner('запуск загрузки…')
   showView('downloading')
 
   try {
@@ -409,15 +418,14 @@ window.hydra.onDownloadProcessing(() => {
   progressFill.classList.remove('indeterminate')
   progressFill.style.width = '100%'
   progressPercent.textContent = '100%'
-  downloadMetaEl.innerHTML = '<span class="spinner" aria-hidden="true"></span><span>обработка и сборка файла…</span>'
+  setMetaSpinner('обработка и сборка файла…')
 })
 
 window.hydra.onDownloadRefreshing(() => {
   progressFill.classList.remove('indeterminate')
   progressFill.style.width = '0%'
   progressPercent.textContent = '0%'
-  downloadMetaEl.innerHTML =
-    '<span class="spinner" aria-hidden="true"></span><span>ссылка устарела — получаем новую…</span>'
+  setMetaSpinner('ссылка устарела — получаем новую…')
 })
 
 window.hydra.onUpdateStatus(event => {

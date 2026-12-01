@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; img-src 'self' data: https:; style-src 'self'; script-src 'self'"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>HYDRA</title>
@@ -148,7 +148,7 @@
         <!-- VIEW: PICKING -->
         <section id="view-picking" class="view hidden">
           <div class="media-card">
-            <img id="media-thumb" class="media-thumb hidden" alt="Обложка видео" />
+            <img id="media-thumb" class="media-thumb hidden" alt="Обложка видео" referrerpolicy="no-referrer" decoding="async" />
             <div class="media-meta">
               <h2 id="media-title" class="media-title"></h2>
               <p id="media-subtitle" class="media-subtitle"></p>

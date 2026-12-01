@@ -1,7 +1,7 @@
 {
   "name": "hydra",
-  "version": "1.0.0",
-  "description": "HYDRA — компактное приложение и CLI для скачивания видео и аудио с YouTube, X, Instagram, Threads, TikTok и 1800+ сайтов.",
+  "version": "1.1.0",
+  "description": "HYDRA — нативное приложение для macOS 15+ (Apple Silicon M1–M5) и консольный загрузчик (CLI/TUI) для скачивания видео и аудио с YouTube, X, Instagram, Threads, TikTok и 1800+ сайтов.",
   "homepage": "https://github.com/Slipcast-dev/hydra#readme",
   "repository": {
     "type": "git",
@@ -20,20 +20,18 @@
     "dist"
   ],
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "scripts": {
     "clean": "node -e \"import('node:fs').then(f=>f.rmSync('dist',{recursive:true,force:true}))\"",
     "clean:release": "node -e \"import('node:fs').then(f=>f.rmSync('release',{recursive:true,force:true}))\"",
+    "clean:all": "npm run clean && npm run clean:release",
     "build": "npm run clean && tsup",
     "dev": "tsup --watch",
     "start": "electron .",
     "desktop": "npm run build && electron .",
-    "pack:dir": "npm run build && electron-builder --mac dir",
-    "pack:dir:arm64": "npm run build && electron-builder --mac dir --arm64",
-    "pack:mac": "npm run build && electron-builder --mac dir dmg",
-    "pack:mac:arm64": "npm run build && electron-builder --mac dir dmg --arm64",
-    "pack:mac:x64": "npm run build && electron-builder --mac dir dmg --x64",
+    "pack:dir": "npm run build && electron-builder --mac dir --arm64",
+    "pack:mac": "npm run build && node scripts/pack-mac.mjs",
     "cli": "node dist/cli.js",
     "test": "tsx --test src/**/*.test.ts",
     "typecheck": "tsc --noEmit",
@@ -53,20 +51,32 @@
       "**/node_modules/ffmpeg-static/**"
     ],
     "beforePack": "./scripts/before-pack.cjs",
+    "afterPack": "./scripts/after-pack.cjs",
     "mac": {
       "category": "public.app-category.utilities",
       "icon": "assets/icon.icns",
+      "minimumSystemVersion": "15.0",
+      "artifactName": "${productName}-${version}-${arch}.${ext}",
       "target": [
-        "dir",
-        "dmg"
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
       ],
       "identity": null
+    },
+    "dmg": {
+      "format": "ULFO"
     }
   },
   "keywords": [
     "hydra",
     "electron",
     "desktop",
+    "macos",
+    "apple-silicon",
     "video",
     "downloader",
     "yt-dlp",

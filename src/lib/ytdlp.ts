@@ -1,16 +1,41 @@
 import {spawn, type ChildProcess} from 'node:child_process'
-import {createWriteStream} from 'node:fs'
+import {createHash, timingSafeEqual} from 'node:crypto'
+import {createReadStream, createWriteStream, rmSync} from 'node:fs'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import {Readable} from 'node:stream'
 import {pipeline} from 'node:stream/promises'
 import {formatBytes} from './format.js'
+import {createTimeoutSignal, parseSha256Sums} from './updater.js'
 
 const HYDRA_DIR = path.join(os.homedir(), '.hydra', 'bin')
 const RELEASE_BASE = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download'
+const MAX_PROBE_STDOUT_BYTES = 64 * 1024 * 1024
+const MAX_STDERR_CHARS = 32_768
+const STALE_TEMP_AGE_MS = 60 * 60 * 1000
 
 export const MANAGED_YTDLP_PATH = path.join(HYDRA_DIR, process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp')
+
+const activeChildren = new Set<ChildProcess>()
+const activeProbeDirs = new Set<string>()
+
+process.on('exit', () => {
+  for (const child of activeChildren) {
+    try {
+      child.kill('SIGTERM')
+    } catch {
+      // ignore already exited child
+    }
+  }
+  for (const dir of activeProbeDirs) {
+    try {
+      rmSync(dir, {recursive: true, force: true})
+    } catch {
+      // best-effort cleanup on exit
+    }
+  }
+})
 
 function ytDlpAssetName(): string {
   if (process.platform === 'win32') return 'yt-dlp.exe'
@@ -44,8 +69,9 @@ export function getYtDlpVersion(binaryPath: string): Promise<string | null> {
       return
     }
     let out = ''
-    child.stdout?.on('data', (chunk: Buffer) => {
-      out += chunk.toString()
+    child.stdout?.setEncoding('utf8')
+    child.stdout?.on('data', (chunk: string) => {
+      out += chunk
     })
     child.on('error', () => resolve(null))
     child.on('close', code => {
@@ -64,18 +90,43 @@ export async function findExistingYtDlp(): Promise<string | null> {
   return null
 }
 
-export async function downloadYtDlpBinary(signal?: AbortSignal): Promise<string> {
-  await fs.mkdir(HYDRA_DIR, {recursive: true})
+async function computeFileSha256(filePath: string): Promise<string> {
+  const hash = createHash('sha256')
+  await pipeline(createReadStream(filePath), hash)
+  return hash.digest('hex')
+}
 
-  const url = `${RELEASE_BASE}/${ytDlpAssetName()}`
-  const response = await fetch(url, {signal})
-  if (!response.ok || !response.body) {
+export async function downloadYtDlpBinary(signal?: AbortSignal): Promise<string> {
+  await fs.mkdir(HYDRA_DIR, {recursive: true, mode: 0o700})
+
+  const assetName = ytDlpAssetName()
+  const sumsUrl = `${RELEASE_BASE}/SHA2-256SUMS`
+  const sumsResponse = await fetch(sumsUrl, {signal: createTimeoutSignal(15_000, signal)})
+  if (!sumsResponse.ok || !sumsResponse.url.startsWith('https://')) {
+    throw new Error(`Не удалось получить контрольные суммы yt-dlp (${sumsResponse.status}).`)
+  }
+  const expectedSha256 = parseSha256Sums(await sumsResponse.text(), assetName)
+  if (!expectedSha256) {
+    throw new Error(`Контрольная сумма для ${assetName} не найдена в SHA2-256SUMS.`)
+  }
+
+  const url = `${RELEASE_BASE}/${assetName}`
+  const response = await fetch(url, {signal: createTimeoutSignal(120_000, signal)})
+  if (!response.ok || !response.body || !response.url.startsWith('https://')) {
     throw new Error(`Не удалось скачать yt-dlp (${response.status}). Проверьте подключение и попробуйте снова.`)
   }
 
   const tmp = `${MANAGED_YTDLP_PATH}.${process.pid}.${Date.now()}.download`
   try {
-    await pipeline(Readable.fromWeb(response.body as never), createWriteStream(tmp), {signal})
+    await pipeline(Readable.fromWeb(response.body as never), createWriteStream(tmp, {mode: 0o600}), {signal})
+
+    const actualSha256 = await computeFileSha256(tmp)
+    const expectedBuf = Buffer.from(expectedSha256, 'hex')
+    const actualBuf = Buffer.from(actualSha256, 'hex')
+    if (expectedBuf.length !== actualBuf.length || !timingSafeEqual(expectedBuf, actualBuf)) {
+      throw new Error('Контрольная сумма загруженного yt-dlp не совпала (SHA-256).')
+    }
+
     await fs.chmod(tmp, 0o755)
     const verifiedVersion = await getYtDlpVersion(tmp)
     if (!verifiedVersion) {
@@ -102,26 +153,100 @@ export async function ensureYtDlp(onStatus: (message: string) => void, signal?: 
   return downloadYtDlpBinary(signal)
 }
 
+export type FfmpegResolution = {
+  available: boolean
+  location?: string
+}
+
+let cachedFfmpeg: FfmpegResolution | null = null
+
 /**
- * Find ffmpeg for stream merging / mp3 extraction: system install (including
- * macOS Homebrew paths when launched from Finder) first, unpacked ffmpeg-static
- * as fallback. Returns undefined if neither exists — yt-dlp still works for
- * single-file formats without it.
+ * Resolve ffmpeg availability and optional explicit path (memoized once found).
+ * System install on PATH returns `{available: true, location: undefined}` so yt-dlp
+ * uses it directly; Homebrew or unpacked `ffmpeg-static` returns an explicit path.
  */
-export async function findFfmpeg(): Promise<string | undefined> {
-  if (await commandWorks('ffmpeg', ['-version'])) return undefined // on PATH, yt-dlp finds it itself
+export async function resolveFfmpeg(): Promise<FfmpegResolution> {
+  if (cachedFfmpeg?.available) return cachedFfmpeg
+
+  if (await commandWorks('ffmpeg', ['-version'])) {
+    cachedFfmpeg = {available: true}
+    return cachedFfmpeg
+  }
   for (const candidate of ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg']) {
-    if (await commandWorks(candidate, ['-version'])) return candidate
+    if (await commandWorks(candidate, ['-version'])) {
+      cachedFfmpeg = {available: true, location: candidate}
+      return cachedFfmpeg
+    }
   }
   try {
     const mod = await import('ffmpeg-static')
     const rawPath = (mod.default ?? mod) as unknown as string | null
     const ffmpegPath = rawPath?.replace('app.asar', 'app.asar.unpacked') ?? null
-    if (ffmpegPath && (await commandWorks(ffmpegPath, ['-version']))) return ffmpegPath
+    if (ffmpegPath && (await commandWorks(ffmpegPath, ['-version']))) {
+      cachedFfmpeg = {available: true, location: ffmpegPath}
+      return cachedFfmpeg
+    }
   } catch {
     // ffmpeg-static not installed or unsupported platform
   }
-  return undefined
+  return {available: false}
+}
+
+/**
+ * Find explicit ffmpeg path for stream merging / mp3 extraction.
+ * Returns undefined if ffmpeg is already on PATH or unavailable.
+ */
+export async function findFfmpeg(): Promise<string | undefined> {
+  return (await resolveFfmpeg()).location
+}
+
+export async function cleanupProbeInfo(infoJsonPath?: string): Promise<void> {
+  if (!infoJsonPath) return
+  const dir = path.dirname(infoJsonPath)
+  if (!path.basename(dir).startsWith('hydra-probe-')) return
+  activeProbeDirs.delete(dir)
+  await fs.rm(dir, {recursive: true, force: true}).catch(() => {})
+}
+
+/** Best-effort cleanup of stale HYDRA temp directories/files older than 1 hour. */
+export async function cleanupStaleTempFiles(): Promise<void> {
+  const cutoff = Date.now() - STALE_TEMP_AGE_MS
+
+  try {
+    const tmpRoot = os.tmpdir()
+    const entries = await fs.readdir(tmpRoot)
+    await Promise.allSettled(
+      entries
+        .filter(name => name.startsWith('hydra-probe-') || name.startsWith('hydra-info-'))
+        .map(async name => {
+          const fullPath = path.join(tmpRoot, name)
+          if (activeProbeDirs.has(fullPath)) return
+          const stat = await fs.stat(fullPath).catch(() => null)
+          if (stat && stat.mtimeMs < cutoff) {
+            await fs.rm(fullPath, {recursive: true, force: true})
+          }
+        }),
+    )
+  } catch {
+    // non-fatal
+  }
+
+  try {
+    const binEntries = await fs.readdir(HYDRA_DIR)
+    await Promise.allSettled(
+      binEntries
+        .filter(name => name.endsWith('.download'))
+        .map(async name => {
+          const fullPath = path.join(HYDRA_DIR, name)
+          const stat = await fs.stat(fullPath).catch(() => null)
+          if (stat && stat.mtimeMs < cutoff) {
+            await fs.rm(fullPath, {force: true})
+          }
+        }),
+    )
+  } catch {
+    // HYDRA_DIR may not exist yet
+  }
 }
 
 export type VideoInfo = {
@@ -149,20 +274,44 @@ type RawFormat = {
 
 export type ProbeResult = {
   info: VideoInfo
-  /** Raw -J output saved to disk so downloads can skip re-extraction via --load-info-json. */
+  /** Raw -J output saved to a private temp file so downloads can skip re-extraction via --load-info-json. */
   infoJsonPath: string
 }
 
 export async function probe(ytdlp: string, url: string, signal?: AbortSignal): Promise<ProbeResult> {
   const stdout = await new Promise<string>((resolve, reject) => {
-    const child = spawn(ytdlp, ['-J', '--no-playlist', '--no-warnings', url], {signal})
+    const child = spawn(ytdlp, ['-J', '--no-playlist', '--no-warnings', '--no-exec', '--', url], {signal})
+    activeChildren.add(child)
+
     let out = ''
+    let outBytes = 0
     let stderr = ''
-    child.stdout.on('data', chunk => (out += chunk))
-    child.stderr.on('data', chunk => (stderr += chunk))
-    child.on('error', reject)
+    let overflowed = false
+
+    child.stdout.setEncoding('utf8')
+    child.stderr.setEncoding('utf8')
+
+    child.stdout.on('data', (chunk: string) => {
+      outBytes += Buffer.byteLength(chunk, 'utf8')
+      if (outBytes > MAX_PROBE_STDOUT_BYTES) {
+        overflowed = true
+        child.kill('SIGTERM')
+        return
+      }
+      out += chunk
+    })
+    child.stderr.on('data', (chunk: string) => {
+      stderr = (stderr + chunk).slice(-MAX_STDERR_CHARS)
+    })
+    child.on('error', err => {
+      activeChildren.delete(child)
+      reject(err)
+    })
     child.on('close', code => {
-      if (code !== 0) {
+      activeChildren.delete(child)
+      if (overflowed) {
+        reject(new Error('Ответ yt-dlp превышает допустимый размер.'))
+      } else if (code !== 0) {
         reject(new Error(cleanYtDlpError(stderr) || `yt-dlp exited with code ${code}`))
       } else {
         resolve(out)
@@ -177,8 +326,10 @@ export async function probe(ytdlp: string, url: string, signal?: AbortSignal): P
     throw new Error('Не удалось разобрать данные видео от yt-dlp.')
   }
 
-  const infoJsonPath = path.join(os.tmpdir(), `hydra-info-${process.pid}-${Date.now()}.json`)
-  await fs.writeFile(infoJsonPath, stdout)
+  const probeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hydra-probe-'))
+  activeProbeDirs.add(probeDir)
+  const infoJsonPath = path.join(probeDir, 'info.json')
+  await fs.writeFile(infoJsonPath, stdout, {mode: 0o600})
   return {info, infoJsonPath}
 }
 
@@ -203,7 +354,7 @@ export function buildChoices(info: VideoInfo): DownloadChoice[] {
 
   for (const height of heights.slice(0, MAX_VIDEO_CHOICES)) {
     const candidates = videos.filter(f => f.height === height)
-    const best = [...candidates].sort((a, b) => scoreVideo(b) - scoreVideo(a))[0]
+    const best = [...candidates].sort((a, b) => scoreVideo(b) - scoreVideo(a))[0]!
     const muxed = best.acodec && best.acodec !== 'none'
     const size = (best.filesize ?? best.filesize_approx ?? 0) + (muxed ? 0 : audioSize ?? 0)
     const sizeLabel = size > 0 ? ` · ~${formatBytes(size)}` : ''
@@ -262,9 +413,6 @@ export type DownloadHandlers = {
 const PROGRESS_PREFIX = 'HYDRA|'
 const PROGRESS_TEMPLATE = `${PROGRESS_PREFIX}%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s`
 
-let activeChild: ChildProcess | undefined
-process.on('exit', () => activeChild?.kill('SIGTERM'))
-
 export async function download(
   opts: {
     ytdlp: string
@@ -281,10 +429,10 @@ export async function download(
   await fs.mkdir(opts.outDir, {recursive: true})
 
   const args = [
-    ...(opts.infoJsonPath ? ['--load-info-json', opts.infoJsonPath] : [opts.url]),
     ...opts.choice.args,
     '--no-playlist',
     '--no-warnings',
+    '--no-exec',
     '--newline',
     // --print implies --quiet, which suppresses progress bars and the
     // [Merger]/[ExtractAudio] lines we detect the processing phase from
@@ -297,12 +445,13 @@ export async function download(
     '--no-simulate',
     '-o',
     path.join(opts.outDir, '%(title).60s.%(ext)s'),
+    ...(opts.ffmpegLocation ? ['--ffmpeg-location', opts.ffmpegLocation] : []),
+    ...(opts.infoJsonPath ? ['--load-info-json', opts.infoJsonPath] : ['--', opts.url]),
   ]
-  if (opts.ffmpegLocation) args.push('--ffmpeg-location', opts.ffmpegLocation)
 
   return new Promise((resolve, reject) => {
     const child = spawn(opts.ytdlp, args, {signal})
-    activeChild = child
+    activeChildren.add(child)
 
     let stderr = ''
     let filepath = ''
@@ -313,46 +462,62 @@ export async function download(
     // every file yt-dlp writes this run, so a cancel can clean up after itself
     const destinations: string[] = []
 
-    child.stdout.on('data', (chunk: Buffer) => {
-      buffer += chunk.toString()
+    const processLine = (rawLine: string) => {
+      const line = rawLine.trim()
+      if (!line) return
+      if (line.startsWith(PROGRESS_PREFIX)) {
+        const [downloaded, total, totalEstimate, speed, eta] = line.slice(PROGRESS_PREFIX.length).split('|')
+        const downloadedBytes = toNumber(downloaded) ?? 0
+        if (downloadedBytes < lastDownloaded) part++
+        lastDownloaded = downloadedBytes
+        handlers.onProgress({
+          downloadedBytes,
+          totalBytes: toNumber(total) ?? toNumber(totalEstimate),
+          speed: toNumber(speed),
+          eta: toNumber(eta),
+          part,
+          totalParts,
+        })
+      } else if (line.includes('Downloading 1 format(s):')) {
+        // "[info] xxx: Downloading 1 format(s): 395+251" — each id is one file
+        totalParts = (line.split('format(s):')[1] ?? '').trim().split('+').length
+      } else if (line.includes('[Merger]') || line.includes('[ExtractAudio]')) {
+        const merging = /^\[Merger\] Merging formats into "(.+)"$/.exec(line)?.[1]
+        const extracting = /^\[ExtractAudio\] Destination: (.+)$/.exec(line)?.[1]
+        const target = merging ?? extracting
+        if (target) destinations.push(target)
+        handlers.onProcessing()
+      } else if (line.startsWith('[download] Destination: ')) {
+        destinations.push(line.slice('[download] Destination: '.length))
+      } else if (path.isAbsolute(line)) {
+        filepath = line
+      }
+    }
+
+    child.stdout.setEncoding('utf8')
+    child.stderr.setEncoding('utf8')
+
+    child.stdout.on('data', (chunk: string) => {
+      buffer += chunk
       const lines = buffer.split('\n')
       buffer = lines.pop() ?? ''
       for (const rawLine of lines) {
-        const line = rawLine.trim()
-        if (!line) continue
-        if (line.startsWith(PROGRESS_PREFIX)) {
-          const [downloaded, total, totalEstimate, speed, eta] = line.slice(PROGRESS_PREFIX.length).split('|')
-          const downloadedBytes = toNumber(downloaded) ?? 0
-          if (downloadedBytes < lastDownloaded) part++
-          lastDownloaded = downloadedBytes
-          handlers.onProgress({
-            downloadedBytes,
-            totalBytes: toNumber(total) ?? toNumber(totalEstimate),
-            speed: toNumber(speed),
-            eta: toNumber(eta),
-            part,
-            totalParts,
-          })
-        } else if (line.includes('Downloading 1 format(s):')) {
-          // "[info] xxx: Downloading 1 format(s): 395+251" — each id is one file
-          totalParts = (line.split('format(s):')[1] ?? '').trim().split('+').length
-        } else if (line.includes('[Merger]') || line.includes('[ExtractAudio]')) {
-          const merging = /^\[Merger\] Merging formats into "(.+)"$/.exec(line)?.[1]
-          const extracting = /^\[ExtractAudio\] Destination: (.+)$/.exec(line)?.[1]
-          const target = merging ?? extracting
-          if (target) destinations.push(target)
-          handlers.onProcessing()
-        } else if (line.startsWith('[download] Destination: ')) {
-          destinations.push(line.slice('[download] Destination: '.length))
-        } else if (path.isAbsolute(line)) {
-          filepath = line
-        }
+        processLine(rawLine)
       }
     })
-    child.stderr.on('data', chunk => (stderr += chunk))
-    child.on('error', reject)
+    child.stderr.on('data', (chunk: string) => {
+      stderr = (stderr + chunk).slice(-MAX_STDERR_CHARS)
+    })
+    child.on('error', err => {
+      activeChildren.delete(child)
+      reject(err)
+    })
     child.on('close', code => {
-      activeChild = undefined
+      activeChildren.delete(child)
+      if (buffer) {
+        processLine(buffer)
+        buffer = ''
+      }
       if (signal?.aborted) {
         // cancelled on purpose — don't leave half-written files behind
         void removePartials(destinations)

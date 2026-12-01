@@ -4,7 +4,7 @@
 
 ## Подготовка окружения
 
-Требуется **Node.js 18+**.
+Требуется **Node.js 20+**.
 
 ```sh
 git clone https://github.com/Slipcast-dev/hydra.git

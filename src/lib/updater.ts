@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import {downloadYtDlpBinary, findExistingYtDlp, findFfmpeg, getYtDlpVersion} from './ytdlp.js'
+import {downloadYtDlpBinary, findExistingYtDlp, getYtDlpVersion, resolveFfmpeg} from './ytdlp.js'
 
 const UPDATER_STATE_FILE = path.join(os.homedir(), '.config', 'hydra', 'updater.json')
 const YTDLP_LATEST_URL = 'https://github.com/yt-dlp/yt-dlp/releases/latest'
@@ -55,7 +55,29 @@ export function parseReleaseTagFromUrl(url: string): string | null {
   return match?.[1] ? decodeURIComponent(match[1]).trim() : null
 }
 
-function createTimeoutSignal(ms: number, external?: AbortSignal): AbortSignal {
+/** Parse a SHA2-256SUMS manifest and return the lowercase 64-char hex digest for `assetName`, or null. */
+export function parseSha256Sums(content: string, assetName: string): string | null {
+  for (const rawLine of content.split(/\r?\n/)) {
+    const line = rawLine.trim()
+    if (!line || line.startsWith('#')) continue
+    const match = /^([a-fA-F0-9]{64})\s+\*?(\S+)$/.exec(line)
+    if (match?.[1] && match[2] === assetName) {
+      return match[1].toLowerCase()
+    }
+  }
+  return null
+}
+
+function isTrustedGitHubUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl, YTDLP_LATEST_URL)
+    return parsed.protocol === 'https:' && (parsed.hostname === 'github.com' || parsed.hostname === 'www.github.com')
+  } catch {
+    return false
+  }
+}
+
+export function createTimeoutSignal(ms: number, external?: AbortSignal): AbortSignal {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), ms)
   if (external) {
@@ -90,11 +112,11 @@ export async function fetchLatestYtDlpVersion(signal?: AbortSignal): Promise<str
       signal: createTimeoutSignal(12_000, signal),
     })
     const location = res.headers.get('location')
-    if (location) {
+    if (location && isTrustedGitHubUrl(location)) {
       const tag = parseReleaseTagFromUrl(location)
       if (tag) return tag
     }
-    if (res.url) {
+    if (res.url && isTrustedGitHubUrl(res.url)) {
       const tag = parseReleaseTagFromUrl(res.url)
       if (tag) return tag
     }
@@ -121,10 +143,13 @@ async function saveUpdaterState(state: {
   ytdlpVersion: string | null
   hasFfmpeg: boolean
 }): Promise<void> {
+  const tmpPath = `${UPDATER_STATE_FILE}.${process.pid}.${Date.now()}.tmp`
   try {
-    await fs.mkdir(path.dirname(UPDATER_STATE_FILE), {recursive: true})
-    await fs.writeFile(UPDATER_STATE_FILE, `${JSON.stringify(state, null, 2)}\n`)
+    await fs.mkdir(path.dirname(UPDATER_STATE_FILE), {recursive: true, mode: 0o700})
+    await fs.writeFile(tmpPath, `${JSON.stringify(state, null, 2)}\n`, {mode: 0o600})
+    await fs.rename(tmpPath, UPDATER_STATE_FILE)
   } catch {
+    await fs.rm(tmpPath, {force: true}).catch(() => {})
     // non-fatal
   }
 }
@@ -138,8 +163,8 @@ export async function checkAndUpdateLibraries(
   onStatus?: (event: UpdateStatusEvent) => void,
   signal?: AbortSignal,
 ): Promise<LibraryUpdateResult> {
-  const [existingPath, ffmpegPath] = await Promise.all([findExistingYtDlp(), findFfmpeg()])
-  const hasFfmpeg = Boolean(ffmpegPath) || existingPath !== null
+  const [existingPath, ffmpegInfo] = await Promise.all([findExistingYtDlp(), resolveFfmpeg()])
+  const hasFfmpeg = ffmpegInfo.available
   const currentVersion = existingPath ? await getYtDlpVersion(existingPath) : null
 
   const latestVersion = await fetchLatestYtDlpVersion(signal)

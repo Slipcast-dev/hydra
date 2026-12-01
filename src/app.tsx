@@ -19,6 +19,8 @@ import {useMouseClick} from './lib/use-mouse-click.js'
 import {nextThemeMode, ThemeProvider, type ThemeMode, useTheme} from './theme.js'
 import {
   buildChoices,
+  cleanupProbeInfo,
+  cleanupStaleTempFiles,
   download,
   ensureYtDlp,
   findFfmpeg,
@@ -178,6 +180,10 @@ function AppContent({
   const contentWidth = Math.max(10, Math.min(columns - 4, 78))
 
   const startProbe = useCallback(async (targetUrl: string) => {
+    const prevInfoJson = infoJsonRef.current
+    infoJsonRef.current = undefined
+    if (prevInfoJson) void cleanupProbeInfo(prevInfoJson)
+
     const controller = new AbortController()
     abortRef.current = controller
     setPlatform(detectPlatform(targetUrl))
@@ -190,7 +196,10 @@ function AppContent({
       if (controller.signal.aborted) return
       setPhase({name: 'probing', status: 'получение данных о видео…'})
       const {info: videoInfo, infoJsonPath} = await probe(ytdlp, targetUrl, controller.signal)
-      if (controller.signal.aborted) return
+      if (controller.signal.aborted) {
+        void cleanupProbeInfo(infoJsonPath)
+        return
+      }
       infoJsonRef.current = infoJsonPath
       setInfo(videoInfo)
       setChoices(buildChoices(videoInfo))
@@ -203,10 +212,17 @@ function AppContent({
   }, [])
 
   useEffect(() => {
+    void cleanupStaleTempFiles()
+  }, [])
+
+  useEffect(() => {
     if (initialUrl) void startProbe(initialUrl)
   }, [initialUrl, startProbe])
 
   const resetToInput = useCallback(() => {
+    const prevInfoJson = infoJsonRef.current
+    infoJsonRef.current = undefined
+    if (prevInfoJson) void cleanupProbeInfo(prevInfoJson)
     setUrl('')
     setUrlInput('')
     setPlatform(undefined)
@@ -263,17 +279,26 @@ function AppContent({
       try {
         const ffmpegLocation = await findFfmpeg()
         const base = {ytdlp: ytdlpRef.current, ffmpegLocation, url, choice, outDir}
+        const infoJsonPath = infoJsonRef.current
         let filepath: string
-        try {
-          // reuse the probe's metadata — starts immediately instead of re-extracting
-          filepath = await download({...base, infoJsonPath: infoJsonRef.current}, handlers, controller.signal)
-        } catch (error) {
-          if (controller.signal.aborted) throw error
-          // media urls in the cached info can expire — retry with a fresh extraction
-          setPhase(prev =>
-            prev.name === 'downloading' ? {...prev, progress: undefined, refreshing: true} : prev,
-          )
+        if (infoJsonPath) {
+          try {
+            // reuse the probe's metadata — starts immediately instead of re-extracting
+            filepath = await download({...base, infoJsonPath}, handlers, controller.signal)
+          } catch (error) {
+            if (controller.signal.aborted) throw error
+            // media urls in the cached info can expire — retry with a fresh extraction
+            setPhase(prev =>
+              prev.name === 'downloading' ? {...prev, progress: undefined, refreshing: true} : prev,
+            )
+            filepath = await download(base, handlers, controller.signal)
+          }
+        } else {
           filepath = await download(base, handlers, controller.signal)
+        }
+        if (infoJsonPath) {
+          void cleanupProbeInfo(infoJsonPath)
+          if (infoJsonRef.current === infoJsonPath) infoJsonRef.current = undefined
         }
         onOutcome({filepath})
         setHistory(addToHistory(url))

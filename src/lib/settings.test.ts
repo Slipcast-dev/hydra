@@ -32,6 +32,11 @@ test('saveSettings persists outDir and themeMode and ignores invalid values', ()
     const updated = saveSettings({outDir: '   '}, filePath)
     assert.equal(updated.outDir, '/tmp/hydra-downloads')
     assert.equal(updated.themeMode, 'dark')
+
+    if (process.platform !== 'win32') {
+      const mode = fs.statSync(filePath).mode & 0o777
+      assert.equal(mode, 0o600)
+    }
   } finally {
     fs.rmSync(tmpDir, {recursive: true, force: true})
   }

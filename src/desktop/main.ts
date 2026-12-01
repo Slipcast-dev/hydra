@@ -2,15 +2,17 @@ import {createRequire} from 'node:module'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import {fileURLToPath} from 'node:url'
-import {app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, shell} from 'electron'
+import {fileURLToPath, pathToFileURL} from 'node:url'
+import {app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, session, shell} from 'electron'
 import {formatBytes, formatDuration, formatEta, formatSpeed, shortenPath} from '../lib/format.js'
 import {addToHistory, loadHistory} from '../lib/history.js'
-import {detectPlatform, isProbablyUrl} from '../lib/platforms.js'
+import {detectPlatform, isHttpsUrl, isProbablyUrl} from '../lib/platforms.js'
 import {loadSettings, saveSettings} from '../lib/settings.js'
 import {checkAndUpdateLibraries} from '../lib/updater.js'
 import {
   buildChoices,
+  cleanupProbeInfo,
+  cleanupStaleTempFiles,
   download,
   ensureYtDlp,
   findFfmpeg,
@@ -29,7 +31,14 @@ import {
 } from './types.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const RENDERER_INDEX_PATH = path.join(__dirname, 'renderer', 'index.html')
+const RENDERER_INDEX_HREF = pathToFileURL(RENDERER_INDEX_PATH).href
 const VERSION: string = createRequire(import.meta.url)('../../package.json').version
+const gotSingleInstanceLock = app.requestSingleInstanceLock()
+
+if (!gotSingleInstanceLock) {
+  app.quit()
+}
 
 let mainWindow: BrowserWindow | null = null
 let activeController: AbortController | null = null
@@ -158,6 +167,21 @@ function abortActiveTask() {
   }
 }
 
+function clearLastProbe() {
+  if (lastProbe) {
+    const infoPath = lastProbe.infoJsonPath
+    lastProbe = null
+    if (infoPath) void cleanupProbeInfo(infoPath)
+  }
+}
+
+function assertTrustedSender(event: Electron.IpcMainInvokeEvent) {
+  const senderUrl = event.senderFrame?.url ?? ''
+  if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents || !senderUrl.startsWith(RENDERER_INDEX_HREF)) {
+    throw new Error('Недопустимый источник IPC-запроса.')
+  }
+}
+
 function applyNativeTheme(mode: ThemeMode) {
   nativeTheme.themeSource = mode === 'auto' ? 'system' : mode
 }
@@ -194,16 +218,18 @@ function createWindow() {
   })
   mainWindow.webContents.setWindowOpenHandler(() => ({action: 'deny'}))
 
-  void mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'))
+  void mainWindow.loadFile(RENDERER_INDEX_PATH)
 
   mainWindow.on('closed', () => {
     abortActiveTask()
+    clearLastProbe()
     mainWindow = null
   })
 }
 
 function registerIpcHandlers() {
-  ipcMain.handle(IPC_CHANNELS.GET_INIT, (): HydraInitData => {
+  ipcMain.handle(IPC_CHANNELS.GET_INIT, (event): HydraInitData => {
+    assertTrustedSender(event)
     const settings = loadSettings()
     return {
       version: VERSION,
@@ -214,11 +240,13 @@ function registerIpcHandlers() {
     }
   })
 
-  ipcMain.handle(IPC_CHANNELS.CHECK_CLIPBOARD, (): string | null => {
+  ipcMain.handle(IPC_CHANNELS.CHECK_CLIPBOARD, (event): string | null => {
+    assertTrustedSender(event)
     return readClipboardUrl()
   })
 
-  ipcMain.handle(IPC_CHANNELS.PICK_FOLDER, async () => {
+  ipcMain.handle(IPC_CHANNELS.PICK_FOLDER, async event => {
+    assertTrustedSender(event)
     if (!mainWindow) return null
     const current = loadSettings()
     const result = await dialog.showOpenDialog(mainWindow, {
@@ -234,7 +262,8 @@ function registerIpcHandlers() {
     }
   })
 
-  ipcMain.handle(IPC_CHANNELS.SET_THEME, (_event, mode: unknown) => {
+  ipcMain.handle(IPC_CHANNELS.SET_THEME, (event, mode: unknown) => {
+    assertTrustedSender(event)
     if (!isThemeMode(mode)) {
       throw new Error('Некорректная тема оформления.')
     }
@@ -243,13 +272,15 @@ function registerIpcHandlers() {
     return updated
   })
 
-  ipcMain.handle(IPC_CHANNELS.PROBE, async (_event, rawUrl: unknown): Promise<ProbeResponse> => {
+  ipcMain.handle(IPC_CHANNELS.PROBE, async (event, rawUrl: unknown): Promise<ProbeResponse> => {
+    assertTrustedSender(event)
     if (typeof rawUrl !== 'string' || !isProbablyUrl(rawUrl.trim())) {
       throw new Error('Вставьте корректную ссылку (http:// или https://).')
     }
     const url = rawUrl.trim()
 
     abortActiveTask()
+    clearLastProbe()
     const controller = new AbortController()
     activeController = controller
 
@@ -267,6 +298,7 @@ function registerIpcHandlers() {
       sendToRenderer(IPC_CHANNELS.PROBE_STATUS, 'получение данных о видео…')
       const {info, infoJsonPath} = await probe(ytdlp, url, controller.signal)
       if (controller.signal.aborted) {
+        void cleanupProbeInfo(infoJsonPath)
         throw new Error('Загрузка отменена.')
       }
 
@@ -278,7 +310,7 @@ function registerIpcHandlers() {
         title: info.title,
         uploader: info.uploader,
         duration: info.duration ? formatDuration(info.duration) : undefined,
-        thumbnail: typeof info.thumbnail === 'string' && isProbablyUrl(info.thumbnail) ? info.thumbnail : undefined,
+        thumbnail: typeof info.thumbnail === 'string' && isHttpsUrl(info.thumbnail) ? info.thumbnail : undefined,
         platformLabel: detectPlatform(url).label,
         choices: choices.map((choice, index) => ({
           index,
@@ -294,7 +326,8 @@ function registerIpcHandlers() {
     }
   })
 
-  ipcMain.handle(IPC_CHANNELS.DOWNLOAD, async (_event, rawChoiceIndex: unknown): Promise<DownloadResult> => {
+  ipcMain.handle(IPC_CHANNELS.DOWNLOAD, async (event, rawChoiceIndex: unknown): Promise<DownloadResult> => {
+    assertTrustedSender(event)
     if (!lastProbe) {
       throw new Error('Сначала проанализируйте ссылку.')
     }
@@ -347,12 +380,23 @@ function registerIpcHandlers() {
 
       const base = {ytdlp, ffmpegLocation, url, choice, outDir}
       let filepath: string
-      try {
-        filepath = await download({...base, infoJsonPath}, handlers, controller.signal)
-      } catch (error) {
-        if (controller.signal.aborted) throw error
-        sendToRenderer(IPC_CHANNELS.DOWNLOAD_REFRESHING)
+      if (infoJsonPath) {
+        try {
+          filepath = await download({...base, infoJsonPath}, handlers, controller.signal)
+        } catch (error) {
+          if (controller.signal.aborted) throw error
+          sendToRenderer(IPC_CHANNELS.DOWNLOAD_REFRESHING)
+          filepath = await download(base, handlers, controller.signal)
+        }
+      } else {
         filepath = await download(base, handlers, controller.signal)
+      }
+
+      if (infoJsonPath) {
+        void cleanupProbeInfo(infoJsonPath)
+        if (lastProbe?.infoJsonPath === infoJsonPath) {
+          lastProbe.infoJsonPath = ''
+        }
       }
 
       lastFilepath = filepath
@@ -370,11 +414,13 @@ function registerIpcHandlers() {
     }
   })
 
-  ipcMain.handle(IPC_CHANNELS.CANCEL, () => {
+  ipcMain.handle(IPC_CHANNELS.CANCEL, event => {
+    assertTrustedSender(event)
     abortActiveTask()
   })
 
-  ipcMain.handle(IPC_CHANNELS.REVEAL_FILE, async (_event, targetPath: unknown) => {
+  ipcMain.handle(IPC_CHANNELS.REVEAL_FILE, async (event, targetPath: unknown) => {
+    assertTrustedSender(event)
     if (typeof targetPath !== 'string' || !lastFilepath || targetPath !== lastFilepath) {
       return
     }
@@ -386,37 +432,54 @@ function registerIpcHandlers() {
     }
   })
 
-  ipcMain.handle(IPC_CHANNELS.OPEN_FOLDER, async () => {
+  ipcMain.handle(IPC_CHANNELS.OPEN_FOLDER, async event => {
+    assertTrustedSender(event)
     const outDir = loadSettings().outDir
     await fs.mkdir(outDir, {recursive: true})
     await shell.openPath(outDir)
   })
 }
 
-void app.whenReady().then(() => {
-  app.setName('HYDRA')
-  registerIpcHandlers()
-  createWindow()
-
-  startupUpdateTimer = setTimeout(() => {
-    void runBackgroundUpdateCheck()
-  }, STARTUP_UPDATE_DELAY_MS)
-  periodicUpdateTimer = setInterval(() => {
-    void runBackgroundUpdateCheck()
-  }, PERIODIC_UPDATE_INTERVAL_MS)
-
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
+if (gotSingleInstanceLock) {
+  app.on('second-instance', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore()
+      mainWindow.focus()
+    } else if (app.isReady()) {
       createWindow()
     }
   })
-})
+
+  void app.whenReady().then(() => {
+    app.setName('HYDRA')
+    session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
+    session.defaultSession.setPermissionCheckHandler(() => false)
+    void cleanupStaleTempFiles()
+
+    registerIpcHandlers()
+    createWindow()
+
+    startupUpdateTimer = setTimeout(() => {
+      void runBackgroundUpdateCheck()
+    }, STARTUP_UPDATE_DELAY_MS)
+    periodicUpdateTimer = setInterval(() => {
+      void runBackgroundUpdateCheck()
+    }, PERIODIC_UPDATE_INTERVAL_MS)
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        createWindow()
+      }
+    })
+  })
+}
 
 app.on('before-quit', () => {
   clearUpdateTimers()
   updateController?.abort()
   updateController = null
   abortActiveTask()
+  clearLastProbe()
 })
 
 app.on('window-all-closed', () => {

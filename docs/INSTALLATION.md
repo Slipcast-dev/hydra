@@ -1,6 +1,6 @@
 # Установка HYDRA
 
-HYDRA работает на **macOS**, **Windows** и **Linux** в двух режимах — как десктопное приложение Electron и как консольная утилита (CLI/TUI).
+Десктопный установщик **HYDRA** собран нативно для **macOS 15.0+ (Sequoia и новее)** на процессорах **Apple Silicon (M1 / M2 / M3 / M4 / M5)**. Консольный режим (CLI/TUI) и запуск из исходников поддерживают macOS, Windows и Linux.
 
 ---
 
@@ -8,34 +8,34 @@ HYDRA работает на **macOS**, **Windows** и **Linux** в двух ре
 
 | Компонент | Требование | Примечание |
 | --------- | ---------- | ---------- |
-| **ОС** | macOS 12+, Windows 10/11 или Linux | Готовый `.dmg` предоставляется для macOS; на остальных ОС запуск из исходников |
-| **Node.js** | `18+` (только при сборке/запуске из исходников или CLI) | Для готового `HYDRA-1.0.0.dmg` Node.js не требуется |
-| **`yt-dlp`** | Подтягивается автоматически | Используется `~/.hydra/bin/yt-dlp` или системный `yt-dlp` |
-| **`ffmpeg`** | Встроен (`ffmpeg-static`) или системный | Используется для объединения видео/аудио и конвертации в MP3 |
+| **ОС (установщик `.dmg`)** | **macOS 15.0+ (Sequoia и новее)** | Только **Apple Silicon (`arm64`: M1 / M2 / M3 / M4 / M5)** — нативная сборка без Rosetta 2 |
+| **ОС (исходники / CLI)** | macOS 15+, Windows 10/11 или Linux | Запуск через `npm run desktop` или `hydra` |
+| **Node.js** | `20+` (только при сборке/запуске из исходников или CLI) | Для готового `HYDRA-1.1.0-arm64.dmg` Node.js не требуется |
+| **`yt-dlp`** | Подтягивается автоматически | Используется `~/.hydra/bin/yt-dlp` (с проверкой `SHA2-256SUMS`) или системный `yt-dlp` |
+| **`ffmpeg`** | Встроен (`ffmpeg-static` `arm64`) или системный | Используется для объединения видео/аудио и конвертации в MP3 |
 
 ---
 
-## Способ 1: Готовый установщик для macOS (`.dmg`)
+## Способ 1: Готовый установщик для macOS 15+ (Apple Silicon M1–M5)
 
-Самый быстрый способ для пользователей macOS:
+Самый быстрый способ для пользователей Mac на чипах M1 / M2 / M3 / M4 / M5:
 
-1. Перейдите на страницу последнего релиза: [GitHub Releases](https://github.com/Slipcast-dev/hydra/releases/latest).
-2. Выберите установочный образ под ваш Mac:
+1. Перейдите на страницу последнего релиза: [GitHub Releases](https://github.com/Slipcast-dev/hydra/releases/latest) или используйте локально собранный образ в `release/`.
+2. Скачайте установочный образ:
 
 | Архитектура Mac | Файл установщика | Примечание |
 | --------------- | ---------------- | ---------- |
-| **Apple Silicon (M1 / M2 / M3 / M4)** | `HYDRA-1.0.0-arm64.dmg` | **Рекомендуется.** Чистая нативная сборка (`arm64`), включая Electron и встроенный `ffmpeg`, работает без Rosetta 2 |
-| **Intel Mac (`x64`)** | `HYDRA-1.0.0.dmg` | Сборка для процессоров Intel `x86_64` |
+| **Apple Silicon (M1 / M2 / M3 / M4 / M5)** | `HYDRA-1.1.0-arm64.dmg` | Чистая нативная сборка (`arm64`), включая Electron 35 и встроенный `arm64` `ffmpeg`, сжатие Apple LZFSE (`ULFO`), минимальная ОС `macOS 15.0` |
 
-3. *(Рекомендуется)* Скачайте `SHA256SUMS.txt` и проверьте контрольную сумму скачанного `.dmg`:
+3. *(Рекомендуется)* Проверьте контрольную сумму скачанного `.dmg` с помощью `SHA256SUMS.txt`:
    ```sh
-   shasum -a 256 -c SHA256SUMS.txt --ignore-missing
+   shasum -a 256 -c SHA256SUMS.txt
    ```
 4. Откройте `.dmg` и перетащите **HYDRA.app** в папку **Applications** (`Программы`).
 
 ### Первый запуск на macOS (обход Gatekeeper)
 
-Сборка распространяется без платного сертификата Apple Developer (`identity: null`), поэтому при первом открытии macOS может показать предупреждение безопасности. Это штатное поведение для неподписанных приложений.
+Сборка подписана локальной ad-hoc подписью (требуемой для Apple Silicon) без платного сертификата Apple Developer, поэтому при первом открытии macOS может показать предупреждение безопасности. Это штатное поведение для неподписанных сертификатом Apple приложений.
 
 Откройте HYDRA одним из способов:
 - **Через Finder**: нажмите **Правой кнопкой мыши** (или `Ctrl` + клик) по `HYDRA.app` в папке «Программы» → **Открыть** → подтвердите запуск.
@@ -66,15 +66,17 @@ npm run desktop
 npm start
 ```
 
-### Сборка `.app` и `.dmg` на macOS вручную
+### Сборка `.dmg` для macOS 15+ (Apple Silicon M1–M5) вручную
 
 ```sh
-npm run pack:mac:arm64  # нативная сборка Apple Silicon: release/mac-arm64/HYDRA.app и release/HYDRA-1.0.0-arm64.dmg
-npm run pack:dir:arm64  # только распакованное release/mac-arm64/HYDRA.app
-npm run pack:mac:x64    # сборка Intel x64: release/mac/HYDRA.app и release/HYDRA-1.0.0.dmg
-npm run pack:mac        # сборка под текущую архитектуру хоста
-npm run pack:dir        # только распакованное .app под текущую архитектуру хоста
+npm run pack:mac  # собирает release/HYDRA-1.1.0-arm64.dmg + release/SHA256SUMS.txt и удаляет временные файлы сборки
+npm run pack:dir  # собирает только распакованное release/mac-arm64/HYDRA.app
 ```
+
+Во время сборки автоматически выполняются:
+- `scripts/before-pack.cjs` — проверка, что `ffmpeg-static` является чистым `arm64`-бинарником (без `x86_64`);
+- `scripts/after-pack.cjs` — проверка `LSMinimumSystemVersion = 15.0`, чистых `arm64`-бинарников `HYDRA` и `ffmpeg`, ad-hoc подпись и `codesign --verify --deep --strict`;
+- `scripts/pack-mac.mjs` — упаковка `ULFO`-образа `.dmg`, генерация `SHA256SUMS.txt` и удаление промежуточных `release/mac-arm64`, `.blockmap` и метаданных сборщика.
 
 ---
 

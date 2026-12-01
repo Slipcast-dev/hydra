@@ -31,7 +31,7 @@ export function loadSettings(filePath = SETTINGS_FILE): HydraSettings {
   }
 }
 
-/** Merge and persist partial HYDRA settings. Returns the updated settings object. */
+/** Merge and persist partial HYDRA settings atomically with private permissions. */
 export function saveSettings(partial: Partial<HydraSettings>, filePath = SETTINGS_FILE): HydraSettings {
   const current = loadSettings(filePath)
   const next: HydraSettings = {
@@ -39,10 +39,17 @@ export function saveSettings(partial: Partial<HydraSettings>, filePath = SETTING
       typeof partial.outDir === 'string' && partial.outDir.trim() ? partial.outDir.trim() : current.outDir,
     themeMode: isThemeMode(partial.themeMode) ? partial.themeMode : current.themeMode,
   }
+  const tmpPath = `${filePath}.${process.pid}.tmp`
   try {
-    fs.mkdirSync(path.dirname(filePath), {recursive: true})
-    fs.writeFileSync(filePath, `${JSON.stringify(next, null, 2)}\n`)
+    fs.mkdirSync(path.dirname(filePath), {recursive: true, mode: 0o700})
+    fs.writeFileSync(tmpPath, `${JSON.stringify(next, null, 2)}\n`, {mode: 0o600})
+    fs.renameSync(tmpPath, filePath)
   } catch {
+    try {
+      fs.rmSync(tmpPath, {force: true})
+    } catch {
+      // ignore cleanup errors
+    }
     // settings persistence failure should not crash the app
   }
   return next
