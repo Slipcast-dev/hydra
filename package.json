@@ -1,0 +1,86 @@
+{
+  "name": "hydra",
+  "version": "1.0.0",
+  "description": "HYDRA — компактное приложение и CLI для скачивания видео и аудио с YouTube, X, Instagram, Threads, TikTok и 1800+ сайтов.",
+  "author": "HYDRA Contributors",
+  "type": "module",
+  "main": "dist/desktop/main.js",
+  "bin": {
+    "hydra": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "clean": "node -e \"import('node:fs').then(f=>f.rmSync('dist',{recursive:true,force:true}))\"",
+    "clean:release": "node -e \"import('node:fs').then(f=>f.rmSync('release',{recursive:true,force:true}))\"",
+    "build": "npm run clean && tsup",
+    "dev": "tsup --watch",
+    "start": "electron .",
+    "desktop": "npm run build && electron .",
+    "pack:dir": "npm run build && electron-builder --mac dir",
+    "pack:mac": "npm run build && electron-builder --mac dir dmg",
+    "cli": "node dist/cli.js",
+    "test": "tsx --test src/**/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm test && npm run typecheck && npm run build"
+  },
+  "build": {
+    "appId": "com.hydra.downloader",
+    "productName": "HYDRA",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "**/node_modules/ffmpeg-static/**"
+    ],
+    "mac": {
+      "category": "public.app-category.utilities",
+      "icon": "assets/icon.icns",
+      "target": [
+        "dir",
+        "dmg"
+      ],
+      "identity": null
+    }
+  },
+  "keywords": [
+    "hydra",
+    "electron",
+    "desktop",
+    "video",
+    "downloader",
+    "yt-dlp",
+    "youtube",
+    "instagram",
+    "twitter",
+    "threads",
+    "cli",
+    "tui",
+    "ink"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "ffmpeg-static": "^5.3.0",
+    "ink": "^7.1.0",
+    "ink-select-input": "^6.2.0",
+    "ink-spinner": "^5.0.0",
+    "react": "^19.2.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.1.1",
+    "@types/react": "^19.2.17",
+    "electron": "^35.0.0",
+    "electron-builder": "^26.0.12",
+    "tsup": "^8.5.1",
+    "tsx": "^4.23.1",
+    "typescript": "^7.0.2"
+  }
+}
