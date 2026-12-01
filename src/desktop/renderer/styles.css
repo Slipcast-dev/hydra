@@ -112,6 +112,29 @@ body {
   justify-content: flex-end;
 }
 
+.update-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 14px;
+  font-size: 12px;
+  color: var(--fg);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.update-banner.is-success {
+  color: var(--success);
+}
+
+.update-spinner {
+  width: 12px;
+  height: 12px;
+  border-width: 1.5px;
+}
+
 button,
 input {
   font-family: inherit;

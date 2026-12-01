@@ -17,6 +17,8 @@ const views = {
 const backBtn = document.getElementById('back-btn')
 const versionBadge = document.getElementById('version-badge')
 const themeBtn = document.getElementById('theme-btn')
+const updateBanner = document.getElementById('update-banner')
+const updateBannerText = document.getElementById('update-banner-text')
 const hero = document.getElementById('hero')
 
 const urlForm = document.getElementById('url-form')
@@ -416,6 +418,18 @@ window.hydra.onDownloadRefreshing(() => {
   progressPercent.textContent = '0%'
   downloadMetaEl.innerHTML =
     '<span class="spinner" aria-hidden="true"></span><span>ссылка устарела — получаем новую…</span>'
+})
+
+window.hydra.onUpdateStatus(event => {
+  if (!event || event.phase === 'idle' || !event.message) {
+    updateBanner.classList.add('hidden')
+    updateBanner.classList.remove('is-success')
+    updateBannerText.textContent = ''
+    return
+  }
+  updateBannerText.textContent = event.message
+  updateBanner.classList.toggle('is-success', event.phase === 'updated' || event.phase === 'restarting')
+  updateBanner.classList.remove('hidden')
 })
 
 async function init() {

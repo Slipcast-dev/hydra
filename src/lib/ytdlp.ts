@@ -10,6 +10,8 @@ import {formatBytes} from './format.js'
 const HYDRA_DIR = path.join(os.homedir(), '.hydra', 'bin')
 const RELEASE_BASE = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download'
 
+export const MANAGED_YTDLP_PATH = path.join(HYDRA_DIR, process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp')
+
 function ytDlpAssetName(): string {
   if (process.platform === 'win32') return 'yt-dlp.exe'
   if (process.platform === 'darwin') return 'yt-dlp_macos'
@@ -32,20 +34,37 @@ function commandWorks(cmd: string, args: string[]): Promise<boolean> {
   })
 }
 
-/**
- * Resolve a usable yt-dlp binary: system install (including common macOS Homebrew
- * paths when launched from Finder) first, then a previously downloaded copy,
- * then download the standalone binary from GitHub releases.
- */
-export async function ensureYtDlp(onStatus: (message: string) => void, signal?: AbortSignal): Promise<string> {
+export function getYtDlpVersion(binaryPath: string): Promise<string | null> {
+  return new Promise(resolve => {
+    let child
+    try {
+      child = spawn(binaryPath, ['--version'], {stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000})
+    } catch {
+      resolve(null)
+      return
+    }
+    let out = ''
+    child.stdout?.on('data', (chunk: Buffer) => {
+      out += chunk.toString()
+    })
+    child.on('error', () => resolve(null))
+    child.on('close', code => {
+      const version = out.trim().split(/\s+/)[0] ?? ''
+      resolve(code === 0 && version ? version : null)
+    })
+  })
+}
+
+export async function findExistingYtDlp(): Promise<string | null> {
+  // Prefer HYDRA's own managed binary first so background auto-updates always take effect
+  if (await commandWorks(MANAGED_YTDLP_PATH, ['--version'])) return MANAGED_YTDLP_PATH
   for (const candidate of ['yt-dlp', '/opt/homebrew/bin/yt-dlp', '/usr/local/bin/yt-dlp']) {
     if (await commandWorks(candidate, ['--version'])) return candidate
   }
+  return null
+}
 
-  const local = path.join(HYDRA_DIR, process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp')
-  if (await commandWorks(local, ['--version'])) return local
-
-  onStatus('первый запуск: загрузка yt-dlp…')
+export async function downloadYtDlpBinary(signal?: AbortSignal): Promise<string> {
   await fs.mkdir(HYDRA_DIR, {recursive: true})
 
   const url = `${RELEASE_BASE}/${ytDlpAssetName()}`
@@ -54,11 +73,33 @@ export async function ensureYtDlp(onStatus: (message: string) => void, signal?: 
     throw new Error(`Не удалось скачать yt-dlp (${response.status}). Проверьте подключение и попробуйте снова.`)
   }
 
-  const tmp = `${local}.download`
-  await pipeline(Readable.fromWeb(response.body as never), createWriteStream(tmp), {signal})
-  await fs.chmod(tmp, 0o755)
-  await fs.rename(tmp, local)
-  return local
+  const tmp = `${MANAGED_YTDLP_PATH}.${process.pid}.${Date.now()}.download`
+  try {
+    await pipeline(Readable.fromWeb(response.body as never), createWriteStream(tmp), {signal})
+    await fs.chmod(tmp, 0o755)
+    const verifiedVersion = await getYtDlpVersion(tmp)
+    if (!verifiedVersion) {
+      throw new Error('Загруженный файл yt-dlp не прошёл проверку запуска.')
+    }
+    await fs.rename(tmp, MANAGED_YTDLP_PATH)
+    return MANAGED_YTDLP_PATH
+  } catch (error) {
+    await fs.rm(tmp, {force: true}).catch(() => {})
+    throw error
+  }
+}
+
+/**
+ * Resolve a usable yt-dlp binary: HYDRA's managed copy first, then system install
+ * (including common macOS Homebrew paths when launched from Finder), then download
+ * the standalone binary from GitHub releases.
+ */
+export async function ensureYtDlp(onStatus: (message: string) => void, signal?: AbortSignal): Promise<string> {
+  const existing = await findExistingYtDlp()
+  if (existing) return existing
+
+  onStatus('первый запуск: загрузка yt-dlp…')
+  return downloadYtDlpBinary(signal)
 }
 
 /**

@@ -1,6 +1,9 @@
 import type {DownloadProgress} from '../lib/ytdlp.js'
+import type {UpdateStatusEvent} from '../lib/updater.js'
 import type {ThemeMode} from '../theme.js'
 import type {HydraSettings} from '../lib/settings.js'
+
+export type {UpdateStatusEvent}
 
 export const IPC_CHANNELS = {
   GET_INIT: 'hydra:get-init',
@@ -16,6 +19,7 @@ export const IPC_CHANNELS = {
   DOWNLOAD_PROGRESS: 'hydra:download-progress',
   DOWNLOAD_PROCESSING: 'hydra:download-processing',
   DOWNLOAD_REFRESHING: 'hydra:download-refreshing',
+  UPDATE_STATUS: 'hydra:update-status',
 } as const
 
 export type SanitizedChoice = {
@@ -75,4 +79,5 @@ export type HydraApi = {
   onDownloadProgress: (handler: (progress: DownloadProgressEvent) => void) => () => void
   onDownloadProcessing: (handler: () => void) => () => void
   onDownloadRefreshing: (handler: () => void) => () => void
+  onUpdateStatus: (handler: (event: UpdateStatusEvent) => void) => () => void
 }

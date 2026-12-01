@@ -1,5 +1,5 @@
 import {contextBridge, ipcRenderer} from 'electron'
-import {IPC_CHANNELS, type DownloadProgressEvent, type HydraApi} from './types.js'
+import {IPC_CHANNELS, type DownloadProgressEvent, type HydraApi, type UpdateStatusEvent} from './types.js'
 import type {ThemeMode} from '../theme.js'
 
 function subscribe<T extends unknown[]>(channel: string, handler: (...args: T) => void): () => void {
@@ -26,6 +26,7 @@ const api: HydraApi = {
   onDownloadProgress: handler => subscribe<[DownloadProgressEvent]>(IPC_CHANNELS.DOWNLOAD_PROGRESS, handler),
   onDownloadProcessing: handler => subscribe<[]>(IPC_CHANNELS.DOWNLOAD_PROCESSING, handler),
   onDownloadRefreshing: handler => subscribe<[]>(IPC_CHANNELS.DOWNLOAD_REFRESHING, handler),
+  onUpdateStatus: handler => subscribe<[UpdateStatusEvent]>(IPC_CHANNELS.UPDATE_STATUS, handler),
 }
 
 contextBridge.exposeInMainWorld('hydra', api)

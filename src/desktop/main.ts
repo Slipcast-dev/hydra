@@ -8,6 +8,7 @@ import {formatBytes, formatDuration, formatEta, formatSpeed, shortenPath} from '
 import {addToHistory, loadHistory} from '../lib/history.js'
 import {detectPlatform, isProbablyUrl} from '../lib/platforms.js'
 import {loadSettings, saveSettings} from '../lib/settings.js'
+import {checkAndUpdateLibraries} from '../lib/updater.js'
 import {
   buildChoices,
   download,
@@ -32,13 +33,104 @@ const VERSION: string = createRequire(import.meta.url)('../../package.json').ver
 
 let mainWindow: BrowserWindow | null = null
 let activeController: AbortController | null = null
+let updateController: AbortController | null = null
 let cachedYtDlp = ''
 let lastFilepath: string | null = null
+let updateInFlight = false
+let pendingRestartVersion: string | null = null
+let startupUpdateTimer: NodeJS.Timeout | null = null
+let periodicUpdateTimer: NodeJS.Timeout | null = null
+let restartTimer: NodeJS.Timeout | null = null
 let lastProbe: {
   url: string
   infoJsonPath: string
   choices: DownloadChoice[]
 } | null = null
+
+const STARTUP_UPDATE_DELAY_MS = 3_000
+const PERIODIC_UPDATE_INTERVAL_MS = 6 * 60 * 60 * 1000
+const AUTO_RESTART_DELAY_MS = 1_800
+
+function clearUpdateTimers() {
+  if (startupUpdateTimer) {
+    clearTimeout(startupUpdateTimer)
+    startupUpdateTimer = null
+  }
+  if (periodicUpdateTimer) {
+    clearInterval(periodicUpdateTimer)
+    periodicUpdateTimer = null
+  }
+  if (restartTimer) {
+    clearTimeout(restartTimer)
+    restartTimer = null
+  }
+}
+
+function triggerAutoRestart(version?: string) {
+  if (restartTimer) return
+  pendingRestartVersion = null
+  sendToRenderer(IPC_CHANNELS.UPDATE_STATUS, {
+    phase: 'restarting',
+    message: `Библиотеки обновлены${version ? ` (yt-dlp ${version})` : ''} — перезапуск HYDRA…`,
+    version,
+  })
+  restartTimer = setTimeout(() => {
+    clearUpdateTimers()
+    app.relaunch()
+    app.exit(0)
+  }, AUTO_RESTART_DELAY_MS)
+}
+
+function flushPendingRestartIfIdle() {
+  if (!activeController && pendingRestartVersion) {
+    const version = pendingRestartVersion
+    pendingRestartVersion = null
+    triggerAutoRestart(version)
+  }
+}
+
+async function runBackgroundUpdateCheck() {
+  if (updateInFlight || pendingRestartVersion || restartTimer) return
+  updateInFlight = true
+  const controller = new AbortController()
+  updateController = controller
+
+  try {
+    const result = await checkAndUpdateLibraries(
+      event => sendToRenderer(IPC_CHANNELS.UPDATE_STATUS, event),
+      controller.signal,
+    )
+    if (controller.signal.aborted) return
+
+    if (result.updated && result.needsRestart) {
+      if (result.binaryPath) {
+        cachedYtDlp = result.binaryPath
+      } else {
+        cachedYtDlp = ''
+      }
+      if (activeController) {
+        pendingRestartVersion = result.toVersion ?? 'latest'
+        sendToRenderer(IPC_CHANNELS.UPDATE_STATUS, {
+          phase: 'updated',
+          message: 'Библиотеки обновлены — перезапуск после завершения загрузки…',
+          version: result.toVersion ?? undefined,
+        })
+      } else {
+        triggerAutoRestart(result.toVersion ?? undefined)
+      }
+    } else {
+      sendToRenderer(IPC_CHANNELS.UPDATE_STATUS, {phase: 'idle', message: ''})
+    }
+  } catch {
+    // Background update check is best-effort and silent on network/offline errors
+    sendToRenderer(IPC_CHANNELS.UPDATE_STATUS, {phase: 'idle', message: ''})
+  } finally {
+    if (updateController === controller) {
+      updateController = null
+    }
+    updateInFlight = false
+  }
+}
 
 function readClipboardUrl(): string | null {
   try {
@@ -197,6 +289,7 @@ function registerIpcHandlers() {
     } finally {
       if (activeController === controller) {
         activeController = null
+        flushPendingRestartIfIdle()
       }
     }
   })
@@ -272,6 +365,7 @@ function registerIpcHandlers() {
     } finally {
       if (activeController === controller) {
         activeController = null
+        flushPendingRestartIfIdle()
       }
     }
   })
@@ -304,6 +398,13 @@ void app.whenReady().then(() => {
   registerIpcHandlers()
   createWindow()
 
+  startupUpdateTimer = setTimeout(() => {
+    void runBackgroundUpdateCheck()
+  }, STARTUP_UPDATE_DELAY_MS)
+  periodicUpdateTimer = setInterval(() => {
+    void runBackgroundUpdateCheck()
+  }, PERIODIC_UPDATE_INTERVAL_MS)
+
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       createWindow()
@@ -312,6 +413,9 @@ void app.whenReady().then(() => {
 })
 
 app.on('before-quit', () => {
+  clearUpdateTimers()
+  updateController?.abort()
+  updateController = null
   abortActiveTask()
 })
 
