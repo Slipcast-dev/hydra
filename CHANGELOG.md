@@ -11,4 +11,4 @@
 - **Поддержка 1800+ площадок** через `yt-dlp` (YouTube, X/Twitter, Instagram, Threads, TikTok, Vimeo, Twitch, Reddit, Facebook и др.) с превью видео, оценкой размера и извлечением аудио в MP3 через встроенный `ffmpeg-static`.
 - **Фоновое автообновление `yt-dlp`** (`src/lib/updater.ts`): проверка обновлений через 3 секунды после запуска и далее каждые 6 часов, атомарная загрузка и проверка бинарника, баннер статуса в окне и отложенный автоперезапуск при активной задаче.
 - **Усиление безопасности Electron**: `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, строгий `Content-Security-Policy`, запрет произвольной навигации и новых окон, узкий IPC-мост `window.hydra` с передачей только индекса выбранного формата.
-- **Сборка для macOS** через `electron-builder` (`HYDRA.app` и `HYDRA-1.0.0.dmg`) и набор модульных тестов (`tsx --test`).
+- **Сборка для macOS** через `electron-builder`: нативная сборка для Apple Silicon (`arm64` — `HYDRA-1.0.0-arm64.dmg`, включая нативный `ffmpeg-static` через хук `scripts/before-pack.cjs`) и сборка для Intel (`x64` — `HYDRA-1.0.0.dmg`), а также набор модульных тестов (`tsx --test`).

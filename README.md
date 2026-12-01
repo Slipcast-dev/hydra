@@ -73,10 +73,12 @@
 
 ### Вариант 1: Готовый установщик для macOS (`.dmg`)
 
-1. Скачайте `HYDRA-1.0.0.dmg` (и `SHA256SUMS.txt`) со страницы [GitHub Releases](https://github.com/Slipcast-dev/hydra/releases/latest).
-2. *(Опционально)* Проверьте контрольную сумму:
+1. Перейдите на страницу [GitHub Releases](https://github.com/Slipcast-dev/hydra/releases/latest) и выберите сборку под архитектуру вашего Mac:
+   - **Apple Silicon (M1 / M2 / M3 / M4):** `HYDRA-1.0.0-arm64.dmg` *(рекомендуется — нативная `arm64`-сборка без Rosetta 2)*
+   - **Intel Mac (`x64`):** `HYDRA-1.0.0.dmg`
+2. *(Опционально)* Скачайте `SHA256SUMS.txt` и проверьте контрольную сумму нужного образа:
    ```sh
-   shasum -a 256 -c SHA256SUMS.txt
+   shasum -a 256 -c SHA256SUMS.txt --ignore-missing
    ```
 3. Откройте `.dmg` и перетащите **HYDRA.app** в **Applications**.
 
@@ -102,8 +104,11 @@ npm start
 Сборка `.app` и `.dmg` для macOS вручную:
 
 ```sh
-npm run pack:mac    # собирает release/mac/HYDRA.app и release/HYDRA-1.0.0.dmg
-npm run pack:dir    # собирает только распакованное release/mac/HYDRA.app
+npm run pack:mac:arm64  # собирает нативный Apple Silicon: release/mac-arm64/HYDRA.app и release/HYDRA-1.0.0-arm64.dmg
+npm run pack:dir:arm64  # собирает только распакованное release/mac-arm64/HYDRA.app
+npm run pack:mac:x64    # собирает Intel x64: release/mac/HYDRA.app и release/HYDRA-1.0.0.dmg
+npm run pack:mac        # сборка под текущую архитектуру хоста
+npm run pack:dir        # сборка только .app под текущую архитектуру хоста
 ```
 
 ---
@@ -171,6 +176,7 @@ hydra [url]
 .github/                   # Шаблоны Issues/PR и GitHub Actions CI
 assets/                    # Иконки, логотипы и баннеры (assets/banners/)
 docs/                      # Подробная документация (INSTALLATION, USAGE, ARCHITECTURE)
+scripts/                   # Хук сборки (before-pack.cjs: подбор ffmpeg-static под arm64/x64)
 src/
 ├── desktop/               # Десктопное приложение Electron
 │   ├── main.ts            # Главный процесс, окно, IPC и таймеры автообновления
@@ -207,8 +213,11 @@ src/
 | `npm run dev` | Пересборка в режиме наблюдения (`tsup --watch`) |
 | `npm run start` | Запуск собранного Electron-приложения (`electron .`) |
 | `npm run desktop` | Сборка и запуск Electron-приложения |
-| `npm run pack:dir` | Сборка распакованного `release/mac/HYDRA.app` |
-| `npm run pack:mac` | Сборка `release/mac/HYDRA.app` и `release/HYDRA-1.0.0.dmg` |
+| `npm run pack:dir` | Сборка распакованного `HYDRA.app` под архитектуру хоста |
+| `npm run pack:dir:arm64` | Сборка распакованного `release/mac-arm64/HYDRA.app` (Apple Silicon) |
+| `npm run pack:mac` | Сборка `.app` и `.dmg` под архитектуру хоста |
+| `npm run pack:mac:arm64` | Сборка `HYDRA.app` и `HYDRA-1.0.0-arm64.dmg` для Apple Silicon (`arm64`) |
+| `npm run pack:mac:x64` | Сборка `HYDRA.app` и `HYDRA-1.0.0.dmg` для Intel Mac (`x64`) |
 | `npm run cli` | Запуск собранного CLI (`node dist/cli.js`) |
 | `npm test` | Запуск модульных тестов (`tsx --test src/**/*.test.ts`) |
 | `npm run typecheck` | Проверка типов TypeScript (`tsc --noEmit`) |

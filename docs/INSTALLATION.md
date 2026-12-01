@@ -20,12 +20,18 @@ HYDRA работает на **macOS**, **Windows** и **Linux** в двух ре
 Самый быстрый способ для пользователей macOS:
 
 1. Перейдите на страницу последнего релиза: [GitHub Releases](https://github.com/Slipcast-dev/hydra/releases/latest).
-2. Скачайте файл `HYDRA-1.0.0.dmg` (и при желании `SHA256SUMS.txt`).
-3. *(Рекомендуется)* Проверьте контрольную сумму в терминале:
+2. Выберите установочный образ под ваш Mac:
+
+| Архитектура Mac | Файл установщика | Примечание |
+| --------------- | ---------------- | ---------- |
+| **Apple Silicon (M1 / M2 / M3 / M4)** | `HYDRA-1.0.0-arm64.dmg` | **Рекомендуется.** Чистая нативная сборка (`arm64`), включая Electron и встроенный `ffmpeg`, работает без Rosetta 2 |
+| **Intel Mac (`x64`)** | `HYDRA-1.0.0.dmg` | Сборка для процессоров Intel `x86_64` |
+
+3. *(Рекомендуется)* Скачайте `SHA256SUMS.txt` и проверьте контрольную сумму скачанного `.dmg`:
    ```sh
-   shasum -a 256 -c SHA256SUMS.txt
+   shasum -a 256 -c SHA256SUMS.txt --ignore-missing
    ```
-4. Откройте `HYDRA-1.0.0.dmg` и перетащите **HYDRA.app** в папку **Applications** (`Программы`).
+4. Откройте `.dmg` и перетащите **HYDRA.app** в папку **Applications** (`Программы`).
 
 ### Первый запуск на macOS (обход Gatekeeper)
 
@@ -63,8 +69,11 @@ npm start
 ### Сборка `.app` и `.dmg` на macOS вручную
 
 ```sh
-npm run pack:mac    # собирает release/mac/HYDRA.app и release/HYDRA-1.0.0.dmg
-npm run pack:dir    # собирает только распакованное release/mac/HYDRA.app
+npm run pack:mac:arm64  # нативная сборка Apple Silicon: release/mac-arm64/HYDRA.app и release/HYDRA-1.0.0-arm64.dmg
+npm run pack:dir:arm64  # только распакованное release/mac-arm64/HYDRA.app
+npm run pack:mac:x64    # сборка Intel x64: release/mac/HYDRA.app и release/HYDRA-1.0.0.dmg
+npm run pack:mac        # сборка под текущую архитектуру хоста
+npm run pack:dir        # только распакованное .app под текущую архитектуру хоста
 ```
 
 ---

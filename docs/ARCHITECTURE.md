@@ -98,5 +98,5 @@ src/
   - `dist/cli.js` (ESM + shebang `#!/usr/bin/env node`)
   - `dist/desktop/main.js` (ESM, `electron` и `ffmpeg-static` как external, копирует `src/desktop/renderer/` в `dist/desktop/renderer/`)
   - `dist/desktop/preload.cjs` (CJS для Electron preload)
-- **Упаковка (`package.json` → `build`)**: `electron-builder` собирает `release/mac/HYDRA.app` и `release/HYDRA-1.0.0.dmg` с распакованным `ffmpeg-static`.
+- **Упаковка (`package.json` → `build`)**: `electron-builder` собирает нативные сборки macOS для Apple Silicon (`arm64`: `release/mac-arm64/HYDRA.app`, `release/HYDRA-1.0.0-arm64.dmg`) и Intel (`x64`: `release/mac/HYDRA.app`, `release/HYDRA-1.0.0.dmg`). Хук [scripts/before-pack.cjs](../scripts/before-pack.cjs) перед упаковкой проверяет архитектуру `node_modules/ffmpeg-static/ffmpeg` через `lipo -archs` и при кросс-сборке автоматически загружает бинарник `ffmpeg` под целевую архитектуру (`darwin-arm64` / `darwin-x64`).
 - **Тесты (`npm test`)**: `tsx --test src/**/*.test.ts` проверяет парсер CLI-аргументов, палитры тем, сохранение настроек, хит-тестинг панелей TUI и сравнение версий/тегов `updater.ts`.

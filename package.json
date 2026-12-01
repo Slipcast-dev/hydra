@@ -30,7 +30,10 @@
     "start": "electron .",
     "desktop": "npm run build && electron .",
     "pack:dir": "npm run build && electron-builder --mac dir",
+    "pack:dir:arm64": "npm run build && electron-builder --mac dir --arm64",
     "pack:mac": "npm run build && electron-builder --mac dir dmg",
+    "pack:mac:arm64": "npm run build && electron-builder --mac dir dmg --arm64",
+    "pack:mac:x64": "npm run build && electron-builder --mac dir dmg --x64",
     "cli": "node dist/cli.js",
     "test": "tsx --test src/**/*.test.ts",
     "typecheck": "tsc --noEmit",
@@ -49,6 +52,7 @@
     "asarUnpack": [
       "**/node_modules/ffmpeg-static/**"
     ],
+    "beforePack": "./scripts/before-pack.cjs",
     "mac": {
       "category": "public.app-category.utilities",
       "icon": "assets/icon.icns",
