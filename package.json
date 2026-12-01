@@ -2,6 +2,14 @@
   "name": "hydra",
   "version": "1.0.0",
   "description": "HYDRA — компактное приложение и CLI для скачивания видео и аудио с YouTube, X, Instagram, Threads, TikTok и 1800+ сайтов.",
+  "homepage": "https://github.com/Slipcast-dev/hydra#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Slipcast-dev/hydra.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Slipcast-dev/hydra/issues"
+  },
   "author": "HYDRA Contributors",
   "type": "module",
   "main": "dist/desktop/main.js",

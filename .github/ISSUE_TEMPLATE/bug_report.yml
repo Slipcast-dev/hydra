@@ -1,0 +1,62 @@
+name: Сообщить об ошибке (Bug Report)
+description: Сообщите о сбое, ошибке загрузки или некорректном поведении HYDRA
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Спасибо за сообщение об ошибке! Заполните поля ниже, чтобы мы могли быстрее её воспроизвести.
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Режим работы
+      options:
+        - Desktop (Electron)
+        - CLI / TUI (терминал)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Версия HYDRA
+      description: Например, v1.0.0 или хеш коммита
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Операционная система
+      placeholder: "macOS 15.x (Apple Silicon) / Windows 11 / Ubuntu 24.04"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Описание проблемы
+      description: Что именно пошло не так?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Шаги воспроизведения
+      placeholder: |
+        1. Запустите HYDRA...
+        2. Вставьте ссылку...
+        3. Нажмите...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Ожидаемое и фактическое поведение
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Сообщение об ошибке / логи
+      description: Не прикладывайте личные токены или приватные ссылки.
+      render: text

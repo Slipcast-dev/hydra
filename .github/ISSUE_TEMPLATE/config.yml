@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Скачать последний релиз (Releases)
+    url: https://github.com/Slipcast-dev/hydra/releases
+    about: Готовые сборки HYDRA для macOS (.dmg) и контрольные суммы
+  - name: Документация по установке и использованию
+    url: https://github.com/Slipcast-dev/hydra/tree/main/docs
+    about: Руководства по установке, запуску Desktop/CLI и архитектуре проекта

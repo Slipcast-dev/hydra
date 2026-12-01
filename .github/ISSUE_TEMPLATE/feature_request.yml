@@ -1,0 +1,24 @@
+name: Предложить улучшение (Feature Request)
+description: Предложите новую функцию, улучшение интерфейса или поддержку сценария
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Краткое описание идеи
+      description: Что вы хотите добавить или улучшить в HYDRA?
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Какую задачу это решает?
+      description: Опишите сценарий использования в Desktop или CLI.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Предлагаемое решение
+      description: Как это должно работать со стороны пользователя?
