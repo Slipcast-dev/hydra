@@ -12,16 +12,16 @@
 
 HYDRA загружает видео в MP4 и аудио в MP3. Вставьте ссылку, выберите качество и папку сохранения. Отдельный CLI/TUI доступен для macOS, Windows и Linux.
 
-## HYDRA 1.0 для macOS
+## HYDRA 1.0.1 для macOS
 
 | Ваш Mac | Версия | Минимальная macOS | Установщик |
 | --- | --- | --- | --- |
-| Intel (x64) | 1.0 | macOS 13 Ventura | [Скачать Intel DMG](https://github.com/Slipcast-dev/hydra/releases/download/v1.0.0-desktop/HYDRA-1.0.0-electron-x64.dmg) |
-| Apple Silicon (ARM64, M‑серия) | 1.0 | macOS 15 Sequoia | [Скачать Apple Silicon DMG](https://github.com/Slipcast-dev/hydra/releases/download/v1.0.0-desktop/HYDRA-1.0.0-swift-arm64.dmg) |
+| Intel (x64) | 1.0.1 | macOS 13 Ventura | [Скачать Intel DMG](https://github.com/Slipcast-dev/hydra/releases/download/v1.0.1-desktop/HYDRA-1.0.1-electron-x64.dmg) |
+| Apple Silicon (ARM64, M‑серия) | 1.0.1 | macOS 15 Sequoia | [Скачать Apple Silicon DMG](https://github.com/Slipcast-dev/hydra/releases/download/v1.0.1-desktop/HYDRA-1.0.1-swift-arm64.dmg) |
 
-На локальном компьютере оба DMG и `SHA256SUMS.txt` лежат в `release/`. Прямые ссылки на 1.0 заработают после публикации.
+На локальном компьютере оба DMG и `SHA256SUMS.txt` лежат в `release/`.
 
-[Опубликованные релизы](https://github.com/Slipcast-dev/hydra/releases/latest) · [SHA-256](https://github.com/Slipcast-dev/hydra/releases/download/v1.0.0-desktop/SHA256SUMS.txt) · [Установка](docs/INSTALLATION.md) · [Обновления](docs/UPDATES.md)
+[Опубликованные релизы](https://github.com/Slipcast-dev/hydra/releases/latest) · [SHA-256](https://github.com/Slipcast-dev/hydra/releases/download/v1.0.1-desktop/SHA256SUMS.txt) · [Установка](docs/INSTALLATION.md) · [Обновления](docs/UPDATES.md)
 
 ## ✨ Возможности
 
@@ -115,7 +115,7 @@ hydra [url]
 - Все веб-разрешения заблокированы на уровне `session.defaultSession`, а все IPC-вызовы проверяют доверенный источник (`event.senderFrame`).
 - Доступ к нативным возможностям предоставляется только через узкий мост `window.hydra` в `preload.cjs`; в `renderer` отсутствует `.innerHTML`, действует строгий CSP (`default-src 'none'`) и `referrerpolicy="no-referrer"`.
 - Запрещены произвольные переходы (`will-navigate`) и новые окна (`setWindowOpenHandler`); при загрузке передаётся только числовой индекс `choiceIndex`, а `yt-dlp` запускается с `--no-exec` и терминатором `--`.
-- HYDRA проверяет подпись и SHA-256 установщика, опубликованный хеш yt-dlp и подпись издателя FFmpeg. Подробнее: [Обновления](docs/UPDATES.md).
+- HYDRA проверяет подпись и SHA-256 установщика, OpenPGP-подпись контрольных сумм yt-dlp и SHA-256 самого бинарника и подпись издателя FFmpeg. Подробнее: [Обновления](docs/UPDATES.md).
 
 Подробнее об уязвимостях и отчётах см. [SECURITY.md](SECURITY.md).
 

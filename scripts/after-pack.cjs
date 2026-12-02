@@ -24,6 +24,10 @@ exports.default = async function afterPack(context) {
   }
   fs.mkdirSync(path.join(resources, "Tools"), {recursive: true})
   fs.copyFileSync(path.join(context.packager.projectDir, "scripts", "fetch-macos-tool.sh"), path.join(resources, "Tools", "fetch-macos-tool.sh"))
+  execFileSync('/bin/bash', [
+    path.join(context.packager.projectDir, 'scripts', 'build-upstream-verifier.sh'),
+    'amd64', path.join(resources, 'Tools'),
+  ], {stdio: 'inherit'})
   const feed = "https://github.com/Slipcast-dev/hydra/releases/latest/download/"
   const toolKey = process.env.HYDRA_PACK_UPDATE_KEY
   if (!toolKey) throw new Error("Missing update project key")

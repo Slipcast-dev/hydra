@@ -9,6 +9,7 @@ bin="$(swift build --show-bin-path --configuration release --arch arm64 --scratc
 artifacts="$PWD/.swift-artifacts"
 if [[ -n "${HYDRA_SWIFT_ARTIFACTS:-}" ]]; then artifacts="$HYDRA_SWIFT_ARTIFACTS"; fi
 mkdir -p "$artifacts"
+artifacts="$(cd "$artifacts" && pwd)"
 stage="$(mktemp -d "$artifacts/.stage.XXXXXX")"
 trap 'rm -rf "$stage"' EXIT
 app="$stage/HYDRA.app"
@@ -41,6 +42,7 @@ fi
 if [[ "${HYDRA_MANAGED_TOOLS:-}" == 1 ]]; then
   mkdir -p "$app/Contents/Resources/Tools"
   install -m 0755 scripts/fetch-macos-tool.sh "$app/Contents/Resources/Tools/fetch-macos-tool.sh"
+  /bin/bash scripts/build-upstream-verifier.sh arm64 "$app/Contents/Resources/Tools"
 fi
 if [[ -n "${HYDRA_INSTALLER_UPDATE_URL:-}" ]]; then
   [[ "$identity" == "-" && -n "${HYDRA_TOOL_UPDATE_PUBLIC_KEY:-}" ]] || { echo "Manual DMG feed requires the project key" >&2; exit 65; }

@@ -67,6 +67,10 @@ if [[ "$tool" == yt-dlp ]]; then
   if [[ -n "$old" ]] && ! newer "$next" "$old"; then printf 'unchanged\n'; exit 0; fi
   if [[ -n "$old" ]]; then printf 'updating\n'; else printf 'downloading\n'; fi
   github_asset "$base/download/$next/SHA2-256SUMS" "$stage/sums" 65536
+  github_asset "$base/download/$next/SHA2-256SUMS.sig" "$stage/sums.sig" 65536
+  verifier="$(cd -- "$(dirname -- "$0")" && pwd)/hydra-verify-upstream"
+  [[ -x "$verifier" ]] || exit 1
+  "$verifier" "$stage/sums" "$stage/sums.sig"
   expected=$(/usr/bin/awk '$2=="yt-dlp_macos" || $2=="*yt-dlp_macos" {count++; hash=$1} END { if(count!=1)exit 1; print hash }' "$stage/sums")
   [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || exit 1
   github_asset "$base/download/$next/yt-dlp_macos" "$stage/binary" 104857600

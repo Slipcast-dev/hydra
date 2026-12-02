@@ -1,13 +1,13 @@
 # Установка HYDRA
 
-## Две сборки HYDRA 1.0
+## Две сборки HYDRA 1.0.1
 
 | Сборка | Минимальная система | Образ |
 | --- | --- | --- |
-| Electron Intel (x64) | macOS 13 Ventura | [Intel DMG](https://github.com/Slipcast-dev/hydra/releases/download/v1.0.0-desktop/HYDRA-1.0.0-electron-x64.dmg) |
-| Swift Apple Silicon (ARM64) | macOS 15 Sequoia | [Apple Silicon DMG](https://github.com/Slipcast-dev/hydra/releases/download/v1.0.0-desktop/HYDRA-1.0.0-swift-arm64.dmg) |
+| Electron Intel (x64) | macOS 13 Ventura | [Intel DMG](https://github.com/Slipcast-dev/hydra/releases/download/v1.0.1-desktop/HYDRA-1.0.1-electron-x64.dmg) |
+| Swift Apple Silicon (ARM64) | macOS 15 Sequoia | [Apple Silicon DMG](https://github.com/Slipcast-dev/hydra/releases/download/v1.0.1-desktop/HYDRA-1.0.1-swift-arm64.dmg) |
 
-Выберите один образ по чипу и версии macOS, откройте его и скопируйте HYDRA в «Программы». Если там уже есть HYDRA, не заменяйте её до проверки новой версии. Локальные образы лежат в `release/`. Ссылки на 1.0 станут доступны после публикации в GitHub Releases. Образы не нотариализованы Apple. Не отключайте защиту macOS. Сверьте сумму выбранного образа с [SHA-256](https://github.com/Slipcast-dev/hydra/releases/download/v1.0.0-desktop/SHA256SUMS.txt):
+Выберите один образ по чипу и версии macOS, откройте его и скопируйте HYDRA в «Программы». Если там уже есть HYDRA, не заменяйте её до проверки новой версии. Локальные образы лежат в `release/`. Образы не нотариализованы Apple. Не отключайте защиту macOS. Сверьте сумму выбранного образа с [SHA-256](https://github.com/Slipcast-dev/hydra/releases/download/v1.0.1-desktop/SHA256SUMS.txt):
 
 ```sh
 shasum -a 256 /путь/к/установщику.dmg
@@ -17,7 +17,7 @@ shasum -a 256 /путь/к/установщику.dmg
 
 ## Сборка из исходников
 
-Нужны Node.js 22+, npm, Xcode и Mac с Apple Silicon для полной матрицы. Для загрузки дистрибутивов Electron и проверенных бинарников требуется HTTPS-доступ к GitHub.
+Нужны Node.js 22+, npm, Go 1.27.4+ и Xcode и Mac с Apple Silicon для полной матрицы. Для загрузки дистрибутивов Electron и проверенных бинарников требуется HTTPS-доступ к GitHub.
 
 ```sh
 npm ci

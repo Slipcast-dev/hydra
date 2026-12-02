@@ -1,6 +1,6 @@
 import {spawn, type ChildProcess} from 'node:child_process'
 import {createHash, timingSafeEqual} from 'node:crypto'
-import {createReadStream, createWriteStream, rmSync} from 'node:fs'
+import {constants, createReadStream, createWriteStream, rmSync} from 'node:fs'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -411,6 +411,7 @@ export type DownloadHandlers = {
 }
 
 const PROGRESS_PREFIX = 'HYDRA|'
+const FILE_PREFIX = 'HYDRA-FILE|'
 const PROGRESS_TEMPLATE = `${PROGRESS_PREFIX}%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s`
 
 export async function download(
@@ -429,8 +430,27 @@ export async function download(
 ): Promise<string> {
   await fs.mkdir(opts.outDir, {recursive: true})
 
+  const outDir = await fs.realpath(opts.outDir)
+  const stage = await fs.mkdtemp(path.join(outDir, '.hydra-download-'))
+  try {
+    signal?.throwIfAborted()
+    const filepath = await downloadIntoStage(opts, stage, handlers, signal)
+    signal?.throwIfAborted()
+    return await publishDownload(filepath, stage, outDir)
+  } finally {
+    await fs.rm(stage, {recursive: true, force: true}).catch(() => {})
+  }
+}
+
+async function downloadIntoStage(
+  opts: Parameters<typeof download>[0],
+  stage: string,
+  handlers: DownloadHandlers,
+  signal?: AbortSignal,
+): Promise<string> {
   const args = [
     ...opts.choice.args,
+    '--ignore-config',
     '--no-playlist',
     '--no-warnings',
     '--no-exec',
@@ -442,10 +462,10 @@ export async function download(
     '--progress-template',
     `download:${PROGRESS_TEMPLATE}`,
     '--print',
-    'after_move:filepath',
+    'after_move:' + FILE_PREFIX + '%(filepath)j',
     '--no-simulate',
     '-o',
-    path.join(opts.outDir, '%(title).60s.%(ext)s'),
+    path.join(stage, '%(title).60s.%(ext)s'),
     ...(opts.ffmpegLocation ? ['--ffmpeg-location', opts.ffmpegLocation] : []),
     ...(opts.infoJsonPath ? ['--load-info-json', opts.infoJsonPath] : ['--', opts.url]),
   ]
@@ -462,8 +482,7 @@ export async function download(
     let buffer = ''
     let stderrBuffer = ''
     let discardStderrLine = false
-    // every file yt-dlp writes this run, so a cancel can clean up after itself
-    const destinations: string[] = []
+    let childError: Error | undefined
 
     const processLine = (rawLine: string, isStderr = false) => {
       const line = rawLine.trim()
@@ -485,15 +504,14 @@ export async function download(
         // "[info] xxx: Downloading 1 format(s): 395+251" — each id is one file
         totalParts = (line.split('format(s):')[1] ?? '').trim().split('+').length
       } else if (line.includes('[Merger]') || line.includes('[ExtractAudio]')) {
-        const merging = /^\[Merger\] Merging formats into "(.+)"$/.exec(line)?.[1]
-        const extracting = /^\[ExtractAudio\] Destination: (.+)$/.exec(line)?.[1]
-        const target = merging ?? extracting
-        if (target) destinations.push(target)
         handlers.onProcessing()
-      } else if (line.startsWith('[download] Destination: ')) {
-        destinations.push(line.slice('[download] Destination: '.length))
-      } else if (!isStderr && path.isAbsolute(line)) {
-        filepath = line
+      } else if (!isStderr && line.startsWith(FILE_PREFIX)) {
+        try {
+          const result: unknown = JSON.parse(line.slice(FILE_PREFIX.length))
+          if (typeof result === 'string') filepath = result
+        } catch {
+          // Ignore malformed output records.
+        }
       }
     }
 
@@ -523,8 +541,7 @@ export async function download(
       }
     })
     child.on('error', err => {
-      activeChildren.delete(child)
-      reject(err)
+      childError = err
     })
     child.on('close', code => {
       activeChildren.delete(child)
@@ -534,12 +551,12 @@ export async function download(
       }
       if (opts.reportStderrProgress && !discardStderrLine && stderrBuffer) processLine(stderrBuffer, true)
       if (signal?.aborted) {
-        // cancelled on purpose — don't leave half-written files behind
-        void removePartials(destinations)
         reject(new Error('Загрузка отменена.'))
         return
       }
-      if (code === 0 && filepath) {
+      if (childError) {
+        reject(childError)
+      } else if (code === 0 && filepath) {
         resolve(filepath)
       } else {
         reject(new Error(cleanYtDlpError(stderr) || `Ошибка загрузки (код yt-dlp: ${code}).`))
@@ -548,12 +565,32 @@ export async function download(
   })
 }
 
-function removePartials(destinations: string[]): Promise<unknown> {
-  return Promise.allSettled(
-    destinations
-      .flatMap(dest => [dest, `${dest}.part`, `${dest}.ytdl`])
-      .map(file => fs.rm(file, {force: true})),
-  )
+async function publishDownload(file: string, stage: string, outDir: string): Promise<string> {
+  const result = path.resolve(file)
+  if (path.dirname(result) !== stage || path.dirname(await fs.realpath(result)) !== stage ||
+      !(await fs.lstat(result)).isFile()) {
+    throw new Error('Некорректный путь результата загрузки.')
+  }
+  const {name, ext} = path.parse(result)
+  for (let index = 0; index < 1000; index++) {
+    const target = path.join(outDir, name + (index ? ' (' + index + ')' : '') + ext)
+    try {
+      // Atomic publication when the destination filesystem supports hard links.
+      await fs.link(result, target)
+      return target
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (code === 'EEXIST') continue
+      if (!['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'EXDEV'].includes(code ?? '')) throw error
+    }
+    try {
+      await fs.copyFile(result, target, constants.COPYFILE_EXCL)
+      return target
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+    }
+  }
+  throw new Error('Не удалось подобрать свободное имя файла.')
 }
 
 function toNumber(value: string | undefined): number | undefined {

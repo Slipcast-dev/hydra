@@ -210,9 +210,9 @@ function resolveDesktopYtDlp(signal: AbortSignal) {
   return ensureYtDlp(status => sendToRenderer(IPC_CHANNELS.PROBE_STATUS, status), signal)
 }
 
-function readClipboardUrl(): string | null {
+async function readClipboardUrl(): Promise<string | null> {
   try {
-    const clipped = clipboard.readText().trim()
+    const clipped = (await clipboard.readText()).trim()
     if (clipped && !/\s/.test(clipped) && isProbablyUrl(clipped)) {
       return clipped
     }
@@ -297,7 +297,7 @@ function createWindow() {
 }
 
 function registerIpcHandlers() {
-  ipcMain.handle(IPC_CHANNELS.GET_INIT, (event): HydraInitData => {
+  ipcMain.handle(IPC_CHANNELS.GET_INIT, async (event): Promise<HydraInitData> => {
     assertTrustedSender(event)
     const settings = loadSettings()
     return {
@@ -305,11 +305,11 @@ function registerIpcHandlers() {
       settings,
       displayOutDir: shortenPath(settings.outDir, os.homedir(), 48),
       history: formatHistoryEntries(loadHistory()),
-      clipboardUrl: readClipboardUrl(),
+      clipboardUrl: await readClipboardUrl(),
     }
   })
 
-  ipcMain.handle(IPC_CHANNELS.CHECK_CLIPBOARD, (event): string | null => {
+  ipcMain.handle(IPC_CHANNELS.CHECK_CLIPBOARD, async (event): Promise<string | null> => {
     assertTrustedSender(event)
     return readClipboardUrl()
   })

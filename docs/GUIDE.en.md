@@ -1,10 +1,10 @@
-# HYDRA 1.0 guide
+# HYDRA 1.0.1 guide
 
 [English home](../README.en.md) · [Русский](../README.md)
 
 ## Installation
 
-Choose Intel x64 for a Mac with an Intel processor and macOS 13 or later. Choose Apple Silicon ARM64 for an M-series Mac with macOS 15 or later. Check the processor in **Apple menu → About This Mac**. For a local install, use the DMG and checksums in `release/`; the 1.0 download links are in the [English README](../README.en.md).
+Choose Intel x64 for a Mac with an Intel processor and macOS 13 or later. Choose Apple Silicon ARM64 for an M-series Mac with macOS 15 or later. Check the processor in **Apple menu → About This Mac**. For a local install, use the DMG and checksums in `release/`; the 1.0.1 download links are in the [English README](../README.en.md).
 
 Compare the SHA-256 printed by `shasum -a 256 PATH_TO_DMG` with the matching entry in the release checksums. Open the verified DMG and copy HYDRA to Applications. The images are not notarized by Apple; do not disable system protections.
 
@@ -22,6 +22,6 @@ Run `npm ci` and `npm run build` with Node.js 22 or later. Start with `npm run c
 
 ## Background updates
 
-At startup HYDRA checks its GitHub release, yt-dlp and FFmpeg in parallel. Existing tools can be used without waiting for those checks. Missing or newer tools download in the background. The status at the bottom shows what HYDRA is doing. After setup it can use the already downloaded tools when the update server is offline. The app installer still requires signed metadata and a matching SHA-256 checksum. A new DMG is saved under **Downloads → HYDRA Updates**. You install it manually; HYDRA does not replace or restart itself in this distribution. Both yt-dlp and FFmpeg update separately for future jobs.
+At startup HYDRA checks its GitHub release, yt-dlp and FFmpeg in parallel. Existing tools can be used without waiting for those checks. Missing or newer tools download in the background. The status at the bottom shows what HYDRA is doing. After setup it can use the already downloaded tools when the update server is offline. The desktop app verifies the OpenPGP signature over yt-dlp’s checksums against a bundled publisher key, then checks the binary’s SHA-256. A rejected update does not replace a working copy. The app installer still requires signed metadata and a matching SHA-256 checksum. A new DMG is saved under **Downloads → HYDRA Updates**. You install it manually; HYDRA does not replace or restart itself in this distribution. Both yt-dlp and FFmpeg update separately for future jobs.
 
 See the Russian [maintainer release guide](UPDATES.md) for build, signing and publishing steps.
