@@ -46,7 +46,12 @@ let mainWindow: BrowserWindow | null = null
 let activeController: AbortController | null = null
 let updateController: AbortController | null = null
 const toolController = new AbortController()
-let toolCheck: Promise<unknown> | undefined
+const toolChecks = new Map<DesktopTool, Promise<boolean>>()
+type UpdatePhase = 'checking' | 'downloading'
+type UpdateSource = DesktopTool | 'HYDRA'
+const activeUpdates = new Map<UpdateSource, {phase: UpdatePhase; message: string}>()
+const failedTools = new Set<DesktopTool>()
+let installerReady = false
 let updateConfig: UpdateConfig = {}
 let operationsInFlight = 0
 let appUpdateReady = false
@@ -83,10 +88,10 @@ function clearUpdateTimers() {
 }
 
 function flushPendingRestartIfIdle() {
-  if (!appUpdateReady || appUpdateInstalling || quitting || operationsInFlight || updateInFlight || restartTimer) return
+  if (!appUpdateReady || appUpdateInstalling || quitting || operationsInFlight || updateInFlight || toolChecks.size || restartTimer) return
   restartTimer = setTimeout(() => {
     restartTimer = null
-    if (quitting || operationsInFlight || updateInFlight || appUpdateInstalling || !appUpdateReady) return
+    if (quitting || operationsInFlight || updateInFlight || toolChecks.size || appUpdateInstalling || !appUpdateReady) return
     appUpdateInstalling = true
     try { autoUpdater.quitAndInstall() }
     catch { appUpdateInstalling = false; appUpdateReady = false }
@@ -109,14 +114,7 @@ async function runBackgroundUpdateCheck() {
   const controller = new AbortController()
   updateController = controller
   try {
-    publishUpdate('Проверяем обновление HYDRA…')
-    let fetched = false
-    try {
-      fetched = await prefetchInstaller(updateConfig, VERSION, app.getPath('downloads'), controller.signal,
-        () => publishUpdate('Скачиваем обновление HYDRA…'))
-    } catch { /* A missing or unavailable app feed must not block upstream tools. */ }
-    await checkDesktopTools()
-    if (fetched) publishUpdate('Обновление HYDRA в «Загрузки → HYDRA Updates».', 'updated')
+    await Promise.all([checkAppInstaller(controller.signal), checkDesktopTools()])
   }
   finally {
     if (updateController === controller) updateController = null
@@ -125,9 +123,35 @@ async function runBackgroundUpdateCheck() {
   }
 }
 
-function publishUpdate(message = '', phase: 'checking' | 'downloading' | 'updated' | 'idle' | 'error' = 'checking') {
-  sendToRenderer(IPC_CHANNELS.UPDATE_STATUS, {phase: message ? phase : 'idle', message})
+async function checkAppInstaller(signal: AbortSignal) {
+  setUpdate('HYDRA', 'checking', 'Проверяем обновление HYDRA…')
+  try {
+    installerReady = await prefetchInstaller(updateConfig, VERSION, app.getPath('downloads'), signal,
+      () => setUpdate('HYDRA', 'downloading', 'Скачиваем обновление HYDRA…')) || installerReady
+  } catch { /* A missing or unavailable app feed must not block upstream tools. */ }
+  finally { setUpdate('HYDRA') }
 }
+
+function setUpdate(source: UpdateSource, phase?: UpdatePhase, message?: string) {
+  if (phase && message) activeUpdates.set(source, {phase, message})
+  else activeUpdates.delete(source)
+  if (quitting) return
+  const priority = [...activeUpdates.values()].filter(item => item.phase === 'downloading')
+  const checking = [...activeUpdates.values()].filter(item => item.phase === 'checking')
+  const activity = priority.length ? priority : checking
+  if (activity.length) sendToRenderer(IPC_CHANNELS.UPDATE_STATUS, {
+    phase: activity[0]!.phase, message: activity.map(item => item.message).join(' · '),
+  })
+  else if (failedTools.size) sendToRenderer(IPC_CHANNELS.UPDATE_STATUS, {
+    phase: 'error', message: 'Не удалось проверить ' + [...failedTools].map(labelForTool).join(' и ') + '.',
+  })
+  else if (installerReady) sendToRenderer(IPC_CHANNELS.UPDATE_STATUS, {
+    phase: 'updated', message: 'Обновление HYDRA в «Загрузки → HYDRA Updates».',
+  })
+  else sendToRenderer(IPC_CHANNELS.UPDATE_STATUS, {phase: 'idle', message: ''})
+}
+
+const labelForTool = (tool: DesktopTool) => tool === 'ffmpeg' ? 'FFmpeg' : tool
 
 function runUpstreamTool(tool: DesktopTool) {
   return new Promise<boolean>(resolve => {
@@ -139,33 +163,42 @@ function runUpstreamTool(tool: DesktopTool) {
     }, (err) => resolve(!err))
     if (!child.stdout) return
     const lines = createInterface({input: child.stdout})
+    const label = labelForTool(tool)
     lines.on('line', line => {
       if (quitting) return
-      if (line === 'checking') publishUpdate('Проверяем ' + tool + '…')
-      if (line === 'downloading') publishUpdate('Скачиваем ' + tool + '…', 'downloading')
-      if (line === 'updating') publishUpdate('Обновляем ' + tool + '…', 'downloading')
+      if (line === 'checking') setUpdate(tool, 'checking', 'Проверяем ' + label + '…')
+      if (line === 'downloading') setUpdate(tool, 'downloading', 'Скачиваем ' + label + '…')
+      if (line === 'updating') setUpdate(tool, 'downloading', 'Обновляем ' + label + '…')
     })
   })
 }
 
+function checkDesktopTool(tool: DesktopTool): Promise<boolean> {
+  const pending = toolChecks.get(tool)
+  if (pending) return pending
+  failedTools.delete(tool)
+  setUpdate(tool, 'checking', 'Проверяем ' + labelForTool(tool) + '…')
+  const work = runUpstreamTool(tool).then(ok => {
+    if (!ok) failedTools.add(tool)
+    return ok
+  }).finally(() => {
+    toolChecks.delete(tool)
+    setUpdate(tool)
+    flushPendingRestartIfIdle()
+  })
+  toolChecks.set(tool, work)
+  return work
+}
+
 function checkDesktopTools() {
-  if (!toolCheck) {
-    toolCheck = (async () => {
-      const yt = await runUpstreamTool('yt-dlp')
-      const ff = await runUpstreamTool('ffmpeg')
-      if (quitting) return
-      if (yt && ff) publishUpdate()
-      else publishUpdate('Не удалось проверить ' + [yt ? '' : 'yt-dlp', ff ? '' : 'FFmpeg'].filter(Boolean).join(' и ') + '. Проверьте интернет.', 'error')
-    })().finally(() => { toolCheck = undefined })
-  }
-  return toolCheck
+  return Promise.all([checkDesktopTool('yt-dlp'), checkDesktopTool('ffmpeg')])
 }
 
 async function resolveDesktopTool(tool: DesktopTool, signal: AbortSignal) {
   const directory = app.getPath('userData')
   const found = await locateManagedTool(tool, directory, 'upstream-tools')
   if (found) return found
-  await checkDesktopTools()
+  await checkDesktopTool(tool)
   signal.throwIfAborted()
   const installed = await locateManagedTool(tool, directory, 'upstream-tools')
   if (installed) return installed

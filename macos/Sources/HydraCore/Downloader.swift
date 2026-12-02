@@ -68,6 +68,10 @@ public struct Downloader: Sendable {
     private static let common = ["--ignore-config", "--no-playlist", "--no-warnings", "--no-exec"]
 
     public func probe(_ url: URL) async throws -> Analysis {
+        try await Self.probe(url, using: ytDlp)
+    }
+
+    public static func probe(_ url: URL, using ytDlp: URL) async throws -> Analysis {
         guard Self.validURL(url.absoluteString) != nil else { throw HydraError.message("Некорректная ссылка.") }
         let data = try await ProcessRunner.run(ytDlp, Self.common + ["-J", "--", url.absoluteString], timeout: 120)
         do { return Analysis(video: try JSONDecoder().decode(Video.self, from: data), metadata: data) }

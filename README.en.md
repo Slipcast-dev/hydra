@@ -24,7 +24,7 @@ HYDRA downloads MP4 video and MP3 audio. Paste a link, choose a format and quali
 - Analyze a URL, choose MP4 quality or extract MP3 audio, monitor progress and cancel a job.
 - Choose an output directory, reopen recent links and switch appearance without changing the system theme.
 - Native Swift desktop app on Apple Silicon; Electron desktop app on Intel.
-- On launch HYDRA checks its GitHub release, then fetches missing or newer yt-dlp and FFmpeg directly from their publishers. The status at the bottom explains what is being checked or downloaded. HYDRA checks the yt-dlp publisher checksum, the FFmpeg publisher signature, and its own signed installer metadata. New app installers are saved for manual installation under **Downloads → HYDRA Updates**.
+- On launch HYDRA checks its GitHub release and the media tools in parallel. It downloads missing or newer yt-dlp and FFmpeg from their publishers, without blocking use of installed tools. The status at the bottom explains what is being checked or downloaded. HYDRA checks the yt-dlp publisher checksum, the FFmpeg publisher signature, and its own signed installer metadata. New app installers are saved for manual installation under **Downloads → HYDRA Updates**.
 
 ## Install and build
 

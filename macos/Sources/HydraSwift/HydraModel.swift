@@ -27,7 +27,11 @@ import HydraCore
     private var analyzedURL: URL?
     private var analysis: Analysis?
     private var checkedUpdates = false
-    @ObservationIgnored private var toolCheck: Task<Void, Never>?
+    @ObservationIgnored private var toolChecks: [ToolUpdates.Kind: Task<Bool, Never>] = [:]
+    @ObservationIgnored private var toolActivity: [ToolUpdates.Kind: (message: String, downloading: Bool)] = [:]
+    @ObservationIgnored private var failedTools: Set<ToolUpdates.Kind> = []
+    @ObservationIgnored private var appActivity: (message: String, downloading: Bool)?
+    @ObservationIgnored private var installerReady = false
     private var lastAttempt: Operation?
     private enum Operation { case analyze, download }
     private var active: Task<Void, Never>?
@@ -85,8 +89,13 @@ import HydraCore
         lastAttempt = .analyze
         analyzedURL = nil; analysis = nil; video = nil; choices = []; selection = nil; lastFile = nil
         begin(status: "получение данных о видео…") { [self] _ in
-            let downloader = try await preparedDownloader()
-            let info = try await downloader.probe(url)
+            let info: Analysis
+            if upstreamScript != nil {
+                let tool = try await resolveUpstreamTool(.ytDlp)
+                info = try await Downloader.probe(url, using: tool)
+            } else {
+                info = try await Downloader.installed().probe(url)
+            }
             try Task.checkCancellation()
             analyzedURL = url
             analysis = info
@@ -221,72 +230,104 @@ import HydraCore
 
     var updatesConfigured: Bool { upstreamScript != nil }
 
-    private func verifyToolUpdates() -> Task<Void, Never> {
-        if let toolCheck { return toolCheck }
+    private let toolKinds: [ToolUpdates.Kind] = [.ytDlp, .ffmpeg]
+
+    private func toolLabel(_ kind: ToolUpdates.Kind) -> String {
+        kind == .ffmpeg ? "FFmpeg" : kind.rawValue
+    }
+
+    private func refreshUpdateFooter() {
+        let activities = toolKinds.compactMap { toolActivity[$0] } + [appActivity].compactMap { $0 }
+        let downloads = activities.filter(\.downloading)
+        let visible = downloads.isEmpty ? activities : downloads
+        updateBusy = !visible.isEmpty
+        if updateBusy { updateBanner = visible.map(\.message).joined(separator: " · ") }
+        else if !failedTools.isEmpty {
+            updateBanner = "Не удалось проверить " + toolKinds.filter { failedTools.contains($0) }.map(toolLabel).joined(separator: " и ") + "."
+        } else { updateBanner = installerReady ? "Обновление HYDRA в «Загрузки → HYDRA Updates»." : nil }
+    }
+
+    private func verifyTool(_ kind: ToolUpdates.Kind) -> Task<Bool, Never> {
+        if let pending = toolChecks[kind] { return pending }
+        let label = toolLabel(kind)
+        failedTools.remove(kind)
+        toolActivity[kind] = ("Проверяем " + label + "…", false)
+        refreshUpdateFooter()
         toolUpdateInFlight = true
         let work = Task { [weak self] in
-            guard let self else { return }
-            defer { self.toolUpdateInFlight = false; self.toolCheck = nil; self.updateBusy = false }
-            guard let script = self.upstreamScript else { return }
-            self.updateBusy = true
-            var failures: [String] = []
-            for kind in [ToolUpdates.Kind.ytDlp, .ffmpeg] {
-                let label = kind == .ffmpeg ? "FFmpeg" : kind.rawValue
-                self.updateBanner = "Проверяем " + label + "…"
-                do {
-                    _ = try await ProcessRunner.run(URL(fileURLWithPath: "/bin/bash"),
-                        [script.path, kind.rawValue, "arm64", self.upstreamFolder.path], timeout: 310) { [weak self] line in
-                        Task { @MainActor [weak self] in
-                            guard let self, self.toolUpdateInFlight, self.updateBanner?.contains(label) == true else { return }
-                            if line == "downloading" { self.updateBanner = "Скачиваем " + label + "…" }
-                            if line == "updating" { self.updateBanner = "Обновляем " + label + "…" }
-                        }
-                    }
-                } catch { failures.append(label) }
+            guard let self else { return false }
+            defer {
+                self.toolChecks.removeValue(forKey: kind)
+                self.toolActivity.removeValue(forKey: kind)
+                self.toolUpdateInFlight = !self.toolChecks.isEmpty
+                self.refreshUpdateFooter()
             }
-            self.updateBanner = failures.isEmpty ? nil : "Не удалось проверить " + failures.joined(separator: " и ") + ". Проверьте интернет."
+            do {
+                guard let script = self.upstreamScript else { return false }
+                _ = try await ProcessRunner.run(URL(fileURLWithPath: "/bin/bash"),
+                    [script.path, kind.rawValue, "arm64", self.upstreamFolder.path], timeout: 310) { [weak self] line in
+                    Task { @MainActor [weak self] in
+                        guard let self, self.toolChecks[kind] != nil else { return }
+                        if line == "downloading" { self.toolActivity[kind] = ("Скачиваем " + label + "…", true) }
+                        if line == "updating" { self.toolActivity[kind] = ("Обновляем " + label + "…", true) }
+                        self.refreshUpdateFooter()
+                    }
+                }
+                return true
+            } catch {
+                self.failedTools.insert(kind)
+                return false
+            }
         }
-        toolCheck = work
+        toolChecks[kind] = work
         return work
+    }
+
+    private func resolveUpstreamTool(_ kind: ToolUpdates.Kind) async throws -> URL {
+        if let present = upstreamTool(kind) { return present }
+        status = "подготовка " + toolLabel(kind) + "…"
+        _ = await verifyTool(kind).value
+        try Task.checkCancellation()
+        guard let present = upstreamTool(kind) else {
+            throw HydraError.message("Не удалось загрузить " + toolLabel(kind) + ". Проверьте интернет и повторите попытку.")
+        }
+        return present
     }
 
     private func preparedDownloader() async throws -> Downloader {
         guard upstreamScript != nil else { return try Downloader.installed() }
-        if upstreamTool(.ytDlp) == nil || upstreamTool(.ffmpeg) == nil {
-            status = "подготовка инструментов…"
-            await verifyToolUpdates().value
-        }
-        try Task.checkCancellation()
-        guard let yt = upstreamTool(.ytDlp), let ff = upstreamTool(.ffmpeg) else {
-            throw HydraError.message("Не удалось загрузить инструменты HYDRA. Проверьте интернет и повторите попытку.")
-        }
+        if upstreamTool(.ytDlp) == nil { _ = verifyTool(.ytDlp) }
+        if upstreamTool(.ffmpeg) == nil { _ = verifyTool(.ffmpeg) }
+        let yt = try await resolveUpstreamTool(.ytDlp)
+        let ff = try await resolveUpstreamTool(.ffmpeg)
         return Downloader(ytDlp: yt, ffmpeg: ff)
     }
 
     func checkForUpdatesOnLaunch() {
         guard !checkedUpdates else { return }
         checkedUpdates = true
+        if updatesConfigured { for kind in toolKinds { _ = verifyTool(kind) } }
+        guard let installer = ToolUpdates.configuredInstaller(),
+              let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+              let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first else { return }
+        appActivity = ("Проверяем обновление HYDRA…", false)
+        refreshUpdateFooter()
         Task { [weak self] in
             guard let self else { return }
-            var fetched = false
-            if let installer = ToolUpdates.configuredInstaller(),
-               let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
-               let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first {
-                self.updateBusy = true
-                self.updateBanner = "Проверяем обновление HYDRA…"
-                fetched = (try? await installer.prefetchInstaller(current: version, downloads: downloads) { [weak self] in
-                    Task { @MainActor [weak self] in self?.updateBanner = "Скачиваем обновление HYDRA…" }
-                }) == true
-            }
-            if self.updatesConfigured { await self.verifyToolUpdates().value }
-            else { self.updateBusy = false; self.updateBanner = nil }
-            if fetched { self.updateBanner = "Обновление HYDRA в «Загрузки → HYDRA Updates»." }
+            defer { self.appActivity = nil; self.refreshUpdateFooter() }
+            self.installerReady = (try? await installer.prefetchInstaller(current: version, downloads: downloads) { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, self.appActivity != nil else { return }
+                    self.appActivity = ("Скачиваем обновление HYDRA…", true)
+                    self.refreshUpdateFooter()
+                }
+            }) == true
         }
     }
 
     func updateTools() {
         guard !isBusy, updatesConfigured else { return }
-        _ = verifyToolUpdates()
+        for kind in toolKinds { _ = verifyTool(kind) }
     }
 
     private func persist() {

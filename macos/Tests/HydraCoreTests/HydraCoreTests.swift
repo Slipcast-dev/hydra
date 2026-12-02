@@ -118,7 +118,8 @@ final class HydraCoreTests: XCTestCase {
         try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: fixture.path)
         let url = try XCTUnwrap(Downloader.validURL("https://example.net/video"))
         let downloader = Downloader(ytDlp: fixture, ffmpeg: URL(fileURLWithPath: "/usr/bin/true"))
-        let analysis = try await downloader.probe(url)
+        // Analyzing a URL can proceed while FFmpeg is still downloading.
+        let analysis = try await Downloader.probe(url, using: fixture)
         XCTAssertEqual(analysis.video.title, "Fixture")
         let choice = try XCTUnwrap(Downloader.choices(for: analysis.video).first)
         let out = root.appendingPathComponent("output", isDirectory: true)

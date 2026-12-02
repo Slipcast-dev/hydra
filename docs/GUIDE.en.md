@@ -22,6 +22,6 @@ Run `npm ci` and `npm run build` with Node.js 22 or later. Start with `npm run c
 
 ## Background updates
 
-At startup HYDRA checks its own GitHub release and then checks yt-dlp and FFmpeg at their original publishers. Missing or newer tools download in the background. The status at the bottom shows what HYDRA is doing. After setup it can use the already downloaded tools when the update server is offline. The app installer still requires signed metadata and a matching SHA-256 checksum. A new DMG is saved under **Downloads → HYDRA Updates**. You install it manually; HYDRA does not replace or restart itself in this distribution. Both yt-dlp and FFmpeg update separately for future jobs.
+At startup HYDRA checks its GitHub release, yt-dlp and FFmpeg in parallel. Existing tools can be used without waiting for those checks. Missing or newer tools download in the background. The status at the bottom shows what HYDRA is doing. After setup it can use the already downloaded tools when the update server is offline. The app installer still requires signed metadata and a matching SHA-256 checksum. A new DMG is saved under **Downloads → HYDRA Updates**. You install it manually; HYDRA does not replace or restart itself in this distribution. Both yt-dlp and FFmpeg update separately for future jobs.
 
 See the Russian [maintainer release guide](UPDATES.md) for build, signing and publishing steps.
