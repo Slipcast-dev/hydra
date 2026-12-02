@@ -134,7 +134,7 @@ function runUpstreamTool(tool: DesktopTool) {
     const script = path.join(process.resourcesPath, 'Tools', 'fetch-macos-tool.sh')
     const folder = path.join(app.getPath('userData'), 'upstream-tools')
     const child = execFile('/bin/bash', [script, tool, 'x64', folder], {
-      signal: toolController.signal, timeout: 250_000, maxBuffer: 16 * 1024,
+      signal: toolController.signal, timeout: 310_000, maxBuffer: 16 * 1024,
       env: {HOME: app.getPath('home'), PATH: '/usr/bin:/bin', LC_ALL: 'C'},
     }, (err) => resolve(!err))
     if (!child.stdout) return

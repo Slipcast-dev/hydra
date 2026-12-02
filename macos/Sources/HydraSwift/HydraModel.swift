@@ -235,7 +235,7 @@ import HydraCore
                 self.updateBanner = "Проверяем " + label + "…"
                 do {
                     _ = try await ProcessRunner.run(URL(fileURLWithPath: "/bin/bash"),
-                        [script.path, kind.rawValue, "arm64", self.upstreamFolder.path], timeout: 250) { [weak self] line in
+                        [script.path, kind.rawValue, "arm64", self.upstreamFolder.path], timeout: 310) { [weak self] line in
                         Task { @MainActor [weak self] in
                             guard let self, self.toolUpdateInFlight, self.updateBanner?.contains(label) == true else { return }
                             if line == "downloading" { self.updateBanner = "Скачиваем " + label + "…" }

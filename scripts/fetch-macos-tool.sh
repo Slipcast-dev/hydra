@@ -22,7 +22,7 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
-curl_https() { /usr/bin/curl -q --silent --show-error --fail --proto '=https' --connect-timeout 8 --max-time 80 "$@"; }
+curl_https() { /usr/bin/curl -q --silent --show-error --fail --proto '=https' --connect-timeout 8 --max-time 20 "$@"; }
 newer() {
   /usr/bin/awk -v new="$1" -v old="$2" 'BEGIN {
     n=split(new,a,"."); m=split(old,b,".");
@@ -39,10 +39,11 @@ allowed_github_url() {
      "$1" =~ ^https://(release-assets\.githubusercontent\.com|objects\.githubusercontent\.com)/[^[:space:]\#]+$ ]]
 }
 github_asset() {
-  local url=$1 out=$2 limit=$3 reply code target i
+  local url=$1 out=$2 limit=$3 reply code target i timeout=20
+  if (( limit > 65536 )); then timeout=240; fi
   for i in 1 2 3 4 5; do
     allowed_github_url "$url" || return 1
-    reply=$(curl_https --max-filesize "$limit" --output "$out" --write-out $'%{http_code}\n%{redirect_url}' "$url") || return 1
+    reply=$(curl_https --max-time "$timeout" --max-filesize "$limit" --output "$out" --write-out $'%{http_code}\n%{redirect_url}' "$url") || return 1
     code=${reply%%$'\n'*}
     case "$code" in
       200) [[ $(/usr/bin/stat -f %z "$out") -le "$limit" ]] || return 1; return 0 ;;
@@ -79,7 +80,7 @@ else
   next=${BASH_REMATCH[1]}
   if [[ -n "$old" ]] && ! newer "$next" "$old"; then printf 'unchanged\n'; exit 0; fi
   if [[ -n "$old" ]]; then printf 'updating\n'; else printf 'downloading\n'; fi
-  curl_https --max-filesize 134217728 --output "$stage/ffmpeg.zip" "$target"
+  curl_https --max-time 240 --max-filesize 134217728 --output "$stage/ffmpeg.zip" "$target"
   [[ $(/usr/bin/stat -f %z "$stage/ffmpeg.zip") -le 134217728 ]] || exit 1
   [[ $(/usr/bin/unzip -Z1 "$stage/ffmpeg.zip") == ffmpeg ]] || exit 1
   (ulimit -f 262144; /usr/bin/unzip -p "$stage/ffmpeg.zip" ffmpeg > "$stage/binary")
