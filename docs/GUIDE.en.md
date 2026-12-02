@@ -14,7 +14,7 @@ Compare the SHA-256 printed by `shasum -a 256 PATH_TO_DMG` with the matching ent
 2. Choose the destination folder, then select MP4 or MP3 and the quality.
 3. Start the download, watch progress, and open the completed file in Finder. Use Cancel to stop a task.
 
-A canceled download is not published as a finished file. The application keeps local settings and recent links. The Swift app can read legacy Electron settings on first launch and stores its own changes separately.
+The download screen shows the percentage when the total size is known and the downloaded bytes with an animated indicator when it is not. The bottom status line is for tool and app updates, not media progress. A canceled download is not published as a finished file. The application keeps local settings and recent links. The Swift app can read legacy Electron settings on first launch and stores its own changes separately.
 
 ## Terminal client
 
