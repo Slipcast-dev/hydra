@@ -431,10 +431,11 @@ window.hydra.onDownloadRefreshing(() => {
 window.hydra.onUpdateStatus(event => {
   if (!event || event.phase === 'idle' || !event.message) {
     updateBanner.classList.add('hidden')
-    updateBanner.classList.remove('is-success')
+    updateBanner.classList.remove('is-success', 'is-error')
     updateBannerText.textContent = ''
     return
   }
+  updateBanner.classList.toggle('is-error', event.phase === 'error')
   updateBannerText.textContent = event.message
   updateBanner.classList.toggle('is-success', event.phase === 'updated' || event.phase === 'restarting')
   updateBanner.classList.remove('hidden')

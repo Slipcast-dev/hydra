@@ -24,8 +24,8 @@ export async function readUpdateConfig(resources: string): Promise<UpdateConfig>
 
 export type DesktopTool = 'yt-dlp' | 'ffmpeg'
 
-export async function locateManagedTool(tool: DesktopTool, userData: string): Promise<string | undefined> {
-  const bin = path.join(userData, 'verified-tools', tool)
+export async function locateManagedTool(tool: DesktopTool, userData: string, storage = 'verified-tools'): Promise<string | undefined> {
+  const bin = path.join(userData, storage, tool)
   try {
     if (!(await fs.lstat(bin)).isFile()) return undefined
     await fs.access(bin, fs.constants.X_OK)
@@ -127,7 +127,7 @@ export async function updateDesktopTool(tool: DesktopTool, config: UpdateConfig,
 }
 
 export async function prefetchInstaller(config: UpdateConfig, version: string, parent: string,
-                                       cancelled: AbortSignal): Promise<boolean> {
+                                       cancelled: AbortSignal, onDownload: () => void = () => {}): Promise<boolean> {
   if (config.electronFeed || !config.installerFeed || !config.toolKey) return false
   const next = await signedAsset(config.installerFeed, config.toolKey, cancelled)
   if (!newerRelease(next.version, version)) return false
@@ -137,6 +137,7 @@ export async function prefetchInstaller(config: UpdateConfig, version: string, p
   if (!(await fs.lstat(folder)).isDirectory()) throw new Error("Unexpected update directory")
   const final = path.join(folder, leaf)
   try { await fs.lstat(final); return false } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e }
+  onDownload()
   const stage = path.join(folder, "." + randomUUID() + ".part")
   try {
     const response = await getAsset(next.url, AbortSignal.any([cancelled, AbortSignal.timeout(600_000)]))

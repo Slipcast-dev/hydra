@@ -12,15 +12,6 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 0) {
             topbar
-            if let update = model.updateBanner {
-                HStack(spacing: 8) {
-                    HydraSpinner(palette: ui, size: 12)
-                    Text(update).font(.system(size: 12))
-                }
-                .frame(maxWidth: .infinity).padding(.vertical, 6)
-                .background(ui.surface)
-                .overlay(alignment: .bottom) { borderLine }
-            }
             ScrollView {
                 VStack(spacing: 16) {
                     if model.screen != .picking { hero }
@@ -33,6 +24,15 @@ struct ContentView: View {
                     case .error: error
                     }
                 }.padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 24)
+            }
+            if let update = model.updateBanner {
+                HStack(spacing: 8) {
+                    if model.updateBusy { HydraSpinner(palette: ui, size: 12) }
+                    Text(update).font(.system(size: 12))
+                }
+                .frame(maxWidth: .infinity).padding(.vertical, 6)
+                .background(ui.surface)
+                .overlay(alignment: .top) { borderLine }
             }
         }
         .font(.system(size: 13))

@@ -22,6 +22,8 @@ exports.default = async function afterPack(context) {
       fs.existsSync(path.join(resources, 'Tools', 'yt-dlp'))) {
     throw new Error('Desktop installers must not contain external media executables')
   }
+  fs.mkdirSync(path.join(resources, "Tools"), {recursive: true})
+  fs.copyFileSync(path.join(context.packager.projectDir, "scripts", "fetch-macos-tool.sh"), path.join(resources, "Tools", "fetch-macos-tool.sh"))
   const feed = "https://github.com/Slipcast-dev/hydra/releases/latest/download/"
   const toolKey = process.env.HYDRA_PACK_UPDATE_KEY
   if (!toolKey) throw new Error("Missing update project key")
@@ -29,7 +31,7 @@ exports.default = async function afterPack(context) {
     ...(process.env.HYDRA_SIGN_IDENTITY
       ? {electronFeed: feed + "hydra-electron-x64.json"}
       : {installerFeed: feed + "hydra-electron-x64-dmg.json"}),
-    toolFeed: feed + "hydra-tools.json", ffmpegFeed: feed + "hydra-ffmpeg-x64.json", toolKey,
+    toolKey,
   }))
   const min = output('/usr/libexec/PlistBuddy', ['-c', 'Print :LSMinimumSystemVersion', path.join(contents, 'Info.plist')])
   if (min !== mode.os) throw new Error('Unexpected LSMinimumSystemVersion: ' + min)

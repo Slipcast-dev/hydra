@@ -192,7 +192,7 @@ public struct ToolUpdates: Sendable {
         return leaf
     }
 
-    public func prefetchInstaller(current: String, downloads: URL) async throws -> Bool {
+    public func prefetchInstaller(current: String, downloads: URL, onDownload: @Sendable () -> Void = {}) async throws -> Bool {
         guard Self.isGitHubReleaseAsset(feed), let old = Self.version(current) else { return false }
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = 30
@@ -214,6 +214,7 @@ public struct ToolUpdates: Sendable {
         let folder = downloads.appendingPathComponent("HYDRA Updates", isDirectory: true)
         let final = folder.appendingPathComponent(leaf)
         if FileManager.default.fileExists(atPath: final.path) { return false }
+        onDownload()
         let (temporary, reply) = try await session.download(from: item.url)
         defer { try? FileManager.default.removeItem(at: temporary) }
         try Self.check(reply, host: "github.com")

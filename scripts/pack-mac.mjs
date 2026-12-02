@@ -11,7 +11,6 @@ const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
 const release = path.resolve('release')
 const signingIdentity = process.env.HYDRA_SIGN_IDENTITY || null
 if (signingIdentity && !signingIdentity.startsWith('Developer ID Application:')) throw new Error('Use a Developer ID Application identity, or omit HYDRA_SIGN_IDENTITY for local builds')
-const releaseToolFeed = 'https://github.com/Slipcast-dev/hydra/releases/latest/download/hydra-tools.json'
 const projectKey = fs.readFileSync('scripts/update-public-key.txt', 'utf8').trim()
 if (Buffer.from(projectKey, 'base64').length !== 32 || Buffer.from(projectKey, 'base64').toString('base64') !== projectKey) throw new Error('Invalid project update pin')
 const work = fs.mkdtempSync(path.join(root, '.hydra-pack-'))
@@ -67,8 +66,7 @@ try {
   run('/bin/bash', ['scripts/build-swift.sh', '--dmg'], {
     cwd: root,
     env: {...process.env, HYDRA_SWIFT_ARTIFACTS: swiftWork, HYDRA_YTDLP_BINARY: "", HYDRA_FFMPEG_BINARY: "", HYDRA_FFPROBE_BINARY: "",
-          HYDRA_TOOL_UPDATE_URL: releaseToolFeed,
-          HYDRA_FFMPEG_UPDATE_URL: "https://github.com/Slipcast-dev/hydra/releases/latest/download/hydra-ffmpeg-arm64.json",
+          HYDRA_MANAGED_TOOLS: "1",
           HYDRA_TOOL_UPDATE_PUBLIC_KEY: projectKey,
           HYDRA_INSTALLER_UPDATE_URL: signingIdentity ? '' : 'https://github.com/Slipcast-dev/hydra/releases/latest/download/hydra-swift-arm64-dmg.json',
           HYDRA_TOOL_NOTICES: ""},

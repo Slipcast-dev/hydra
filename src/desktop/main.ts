@@ -1,4 +1,6 @@
 import {createRequire} from 'node:module'
+import {execFile} from 'node:child_process'
+import {createInterface} from 'node:readline'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -8,7 +10,7 @@ import {formatBytes, formatDuration, formatEta, formatSpeed, shortenPath} from '
 import {addToHistory, loadHistory} from '../lib/history.js'
 import {detectPlatform, isHttpsUrl, isProbablyUrl} from '../lib/platforms.js'
 import {loadSettings, saveSettings} from '../lib/settings.js'
-import {prefetchInstaller, readUpdateConfig, locateManagedTool, updateDesktopTool, type DesktopTool, type UpdateConfig} from './background-updates.js'
+import {prefetchInstaller, readUpdateConfig, locateManagedTool, type DesktopTool, type UpdateConfig} from './background-updates.js'
 import {
   buildChoices,
   cleanupProbeInfo,
@@ -102,14 +104,20 @@ function prepareAppUpdates() {
 }
 
 async function runBackgroundUpdateCheck() {
-  if (!app.isPackaged || process.platform !== 'darwin' || (!updateConfig.toolFeed && !updateConfig.ffmpegFeed && !updateConfig.installerFeed) || !updateConfig.toolKey ||
-      updateInFlight || appUpdateInstalling || quitting) return
+  if (!app.isPackaged || process.platform !== 'darwin' || updateInFlight || appUpdateInstalling || quitting) return
   updateInFlight = true
   const controller = new AbortController()
   updateController = controller
-  try { await Promise.allSettled([checkDesktopTools(),
-                                  prefetchInstaller(updateConfig, VERSION, app.getPath('downloads'), controller.signal)]) }
-  catch { /* A failed signature, download or network operation leaves the old binary intact. */ }
+  try {
+    publishUpdate('Проверяем обновление HYDRA…')
+    let fetched = false
+    try {
+      fetched = await prefetchInstaller(updateConfig, VERSION, app.getPath('downloads'), controller.signal,
+        () => publishUpdate('Скачиваем обновление HYDRA…'))
+    } catch { /* A missing or unavailable app feed must not block upstream tools. */ }
+    await checkDesktopTools()
+    if (fetched) publishUpdate('Обновление HYDRA в «Загрузки → HYDRA Updates».', 'updated')
+  }
   finally {
     if (updateController === controller) updateController = null
     updateInFlight = false
@@ -117,23 +125,49 @@ async function runBackgroundUpdateCheck() {
   }
 }
 
+function publishUpdate(message = '', phase: 'checking' | 'downloading' | 'updated' | 'idle' | 'error' = 'checking') {
+  sendToRenderer(IPC_CHANNELS.UPDATE_STATUS, {phase: message ? phase : 'idle', message})
+}
+
+function runUpstreamTool(tool: DesktopTool) {
+  return new Promise<boolean>(resolve => {
+    const script = path.join(process.resourcesPath, 'Tools', 'fetch-macos-tool.sh')
+    const folder = path.join(app.getPath('userData'), 'upstream-tools')
+    const child = execFile('/bin/bash', [script, tool, 'x64', folder], {
+      signal: toolController.signal, timeout: 250_000, maxBuffer: 16 * 1024,
+      env: {HOME: app.getPath('home'), PATH: '/usr/bin:/bin', LC_ALL: 'C'},
+    }, (err) => resolve(!err))
+    if (!child.stdout) return
+    const lines = createInterface({input: child.stdout})
+    lines.on('line', line => {
+      if (quitting) return
+      if (line === 'checking') publishUpdate('Проверяем ' + tool + '…')
+      if (line === 'downloading') publishUpdate('Скачиваем ' + tool + '…', 'downloading')
+      if (line === 'updating') publishUpdate('Обновляем ' + tool + '…', 'downloading')
+    })
+  })
+}
+
 function checkDesktopTools() {
   if (!toolCheck) {
-    toolCheck = readUpdateConfig(process.resourcesPath)
-      .then(config => Promise.allSettled((['yt-dlp', 'ffmpeg'] as const).map(tool =>
-        updateDesktopTool(tool, config, app.getPath('userData'), toolController.signal))))
-      .finally(() => { toolCheck = undefined })
+    toolCheck = (async () => {
+      const yt = await runUpstreamTool('yt-dlp')
+      const ff = await runUpstreamTool('ffmpeg')
+      if (quitting) return
+      if (yt && ff) publishUpdate()
+      else publishUpdate('Не удалось проверить ' + [yt ? '' : 'yt-dlp', ff ? '' : 'FFmpeg'].filter(Boolean).join(' и ') + '. Проверьте интернет.', 'error')
+    })().finally(() => { toolCheck = undefined })
   }
   return toolCheck
 }
 
 async function resolveDesktopTool(tool: DesktopTool, signal: AbortSignal) {
   const directory = app.getPath('userData')
-  const found = await locateManagedTool(tool, directory)
+  const found = await locateManagedTool(tool, directory, 'upstream-tools')
   if (found) return found
   await checkDesktopTools()
   signal.throwIfAborted()
-  const installed = await locateManagedTool(tool, directory)
+  const installed = await locateManagedTool(tool, directory, 'upstream-tools')
   if (installed) return installed
   throw new Error('HYDRA не смогла загрузить ' + tool + '. Проверьте интернет и повторите попытку.')
 }

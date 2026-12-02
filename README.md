@@ -14,10 +14,10 @@ HYDRA загружает видео в MP4 и аудио в MP3. Вставьт�
 
 | Ваш Mac | Минимальная macOS | Установщик |
 | --- | --- | --- |
-| Intel (x64) | macOS 13 Ventura | [Скачать Intel DMG](https://github.com/Slipcast-dev/hydra/releases/download/v1.2.0/HYDRA-1.2.0-electron-x64.dmg) |
-| Apple Silicon (ARM64, M‑серия) | macOS 15 Sequoia | [Скачать Apple Silicon DMG](https://github.com/Slipcast-dev/hydra/releases/download/v1.2.0/HYDRA-1.2.0-swift-arm64.dmg) |
+| Intel (x64) | macOS 13 Ventura | [Скачать Intel DMG](https://github.com/Slipcast-dev/hydra/releases/download/v1.0.0-desktop/HYDRA-1.0.0-electron-x64.dmg) |
+| Apple Silicon (ARM64, M‑серия) | macOS 15 Sequoia | [Скачать Apple Silicon DMG](https://github.com/Slipcast-dev/hydra/releases/download/v1.0.0-desktop/HYDRA-1.0.0-swift-arm64.dmg) |
 
-[Последний релиз](https://github.com/Slipcast-dev/hydra/releases/latest) · [SHA-256](https://github.com/Slipcast-dev/hydra/releases/download/v1.2.0/SHA256SUMS.txt) · [Установка](docs/INSTALLATION.md) · [Обновления](docs/UPDATES.md)
+[Последний релиз](https://github.com/Slipcast-dev/hydra/releases/latest) · [SHA-256](https://github.com/Slipcast-dev/hydra/releases/download/v1.0.0-desktop/SHA256SUMS.txt) · [Установка](docs/INSTALLATION.md) · [Обновления](docs/UPDATES.md)
 
 ## ✨ Возможности
 
@@ -31,7 +31,7 @@ HYDRA загружает видео в MP4 и аудио в MP3. Вставьт�
 - **Определение буфера обмена** — автоматически находит скопированную ссылку и предлагает вставить её в один клик (или клавишей `Tab` в TUI).
 - **Выбор папки сохранения** — по умолчанию используется `~/Downloads`, но можно выбрать любую папку (сохраняется между запусками) или передать `-o <папка>` в CLI.
 - **История загрузок и темы** — хранит до 50 недавних URL; поддерживает темы `Авто` (следует системе), `Светлая` и `Тёмная`.
-- **Фоновые обновления:** при первом запуске HYDRA скачивает проверенные `yt-dlp` и FFmpeg. Затем проверяет обновления обоих инструментов и сохраняет новый проверенный DMG в «Загрузки → HYDRA Updates». Приложение устанавливается вручную.
+- **Фоновые обновления:** при запуске HYDRA проверяет новую версию приложения на GitHub, а затем проверяет и при необходимости скачивает yt-dlp и FFmpeg напрямую у их издателей. Нижняя строка показывает ход работы. HYDRA сохраняет новый проверенный DMG в «Загрузки → HYDRA Updates». Приложение устанавливается вручную.
 - **Полноценный CLI / TUI** — команда `hydra` для терминала (macOS / Windows / Linux) с поддержкой клавиатуры и кликов мышью.
 
 ---
@@ -111,7 +111,7 @@ hydra [url]
 - Все веб-разрешения заблокированы на уровне `session.defaultSession`, а все IPC-вызовы проверяют доверенный источник (`event.senderFrame`).
 - Доступ к нативным возможностям предоставляется только через узкий мост `window.hydra` в `preload.cjs`; в `renderer` отсутствует `.innerHTML`, действует строгий CSP (`default-src 'none'`) и `referrerpolicy="no-referrer"`.
 - Запрещены произвольные переходы (`will-navigate`) и новые окна (`setWindowOpenHandler`); при загрузке передаётся только числовой индекс `choiceIndex`, а `yt-dlp` запускается с `--no-exec` и терминатором `--`.
-- Компоненты фонового обновления Desktop проверяют подпись Ed25519 и SHA-256 перед использованием файла. Подробнее: [Обновления](docs/UPDATES.md).
+- HYDRA проверяет подпись и SHA-256 установщика, опубликованный хеш yt-dlp и подпись издателя FFmpeg. Подробнее: [Обновления](docs/UPDATES.md).
 
 Подробнее об уязвимостях и отчётах см. [SECURITY.md](SECURITY.md).
 

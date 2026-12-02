@@ -35,15 +35,12 @@ if [[ "$identity" != "-" ]]; then
   /usr/bin/plutil -insert SURequireSignedFeed -bool YES "$app/Contents/Info.plist"
   /usr/bin/plutil -replace CFBundleVersion -string "$HYDRA_APP_BUILD_NUMBER" "$app/Contents/Info.plist"
 fi
-if [[ -n "${HYDRA_TOOL_UPDATE_URL:-}${HYDRA_TOOL_UPDATE_PUBLIC_KEY:-}" ]]; then
-  [[ "${HYDRA_TOOL_UPDATE_URL:-}" == https://* && -n "${HYDRA_TOOL_UPDATE_PUBLIC_KEY:-}" ]] ||
-    { echo 'A signed update feed requires HTTPS and its Ed25519 public key.' >&2; exit 65; }
-  /usr/bin/plutil -insert HydraToolUpdateURL -string "$HYDRA_TOOL_UPDATE_URL" "$app/Contents/Info.plist"
+if [[ -n "${HYDRA_TOOL_UPDATE_PUBLIC_KEY:-}" ]]; then
   /usr/bin/plutil -insert HydraToolUpdatePublicKey -string "$HYDRA_TOOL_UPDATE_PUBLIC_KEY" "$app/Contents/Info.plist"
 fi
-if [[ -n "${HYDRA_FFMPEG_UPDATE_URL:-}" ]]; then
-  [[ "$HYDRA_FFMPEG_UPDATE_URL" == https://github.com/Slipcast-dev/hydra/releases/* && -n "${HYDRA_TOOL_UPDATE_PUBLIC_KEY:-}" ]] || exit 65
-  /usr/bin/plutil -insert HydraFFmpegUpdateURL -string "$HYDRA_FFMPEG_UPDATE_URL" "$app/Contents/Info.plist"
+if [[ "${HYDRA_MANAGED_TOOLS:-}" == 1 ]]; then
+  mkdir -p "$app/Contents/Resources/Tools"
+  install -m 0755 scripts/fetch-macos-tool.sh "$app/Contents/Resources/Tools/fetch-macos-tool.sh"
 fi
 if [[ -n "${HYDRA_INSTALLER_UPDATE_URL:-}" ]]; then
   [[ "$identity" == "-" && -n "${HYDRA_TOOL_UPDATE_PUBLIC_KEY:-}" ]] || { echo "Manual DMG feed requires the project key" >&2; exit 65; }
@@ -66,7 +63,7 @@ if [[ -n "$HYDRA_YTDLP_BINARY$HYDRA_FFMPEG_BINARY$HYDRA_FFPROBE_BINARY" ]]; then
   cp "$HYDRA_TOOL_NOTICES" "$app/Contents/Resources/TOOL-NOTICES.txt"
 fi
 # Keep the upstream signatures of bundled executables; re-signing PyInstaller can break its embedded Python runtime.
-if [[ -d "$app/Contents/Resources/Tools" ]]; then
+if [[ -x "$app/Contents/Resources/Tools/yt-dlp" && -x "$app/Contents/Resources/Tools/ffmpeg" ]]; then
   "$app/Contents/Resources/Tools/yt-dlp" --version
   "$app/Contents/Resources/Tools/ffmpeg" -version > /dev/null
 fi
