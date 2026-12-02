@@ -93,6 +93,30 @@ final class HydraCoreTests: XCTestCase {
         XCTAssertThrowsError(try ToolUpdates.verify(envelope(payload + Data([32])), key: key, expectedHost: "updates.example"))
     }
 
+    func testProcessDeliversProgressBeforeChildFinishes() async throws {
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: folder) }
+        let outAck = folder.appendingPathComponent("stdout.seen")
+        let errAck = folder.appendingPathComponent("stderr.seen")
+        let fixture = """
+        printf 'progress-stdout\n'
+        printf 'progress-stderr\n' >&2
+        for ((i=0; i<100; i++)); do
+            [[ -f "$1" && -f "$2" ]] && { printf 'finished\n'; exit 0; }
+            sleep 0.02
+        done
+        printf 'Progress was not delivered while the child was running.\n' >&2
+        exit 23
+        """
+        let data = try await ProcessRunner.run(URL(fileURLWithPath: "/bin/bash"),
+            ["-c", fixture, "fixture", outAck.path, errAck.path], timeout: 10,
+            onErrorLine: { if $0 == "progress-stderr" { try? Data().write(to: errAck) } },
+            onLine: { if $0 == "progress-stdout" { try? Data().write(to: outAck) } })
+        XCTAssertTrue(String(decoding: data, as: UTF8.self).contains("finished"))
+    }
+
     func testDownloadProgressFromStderrWithoutKnownSize() async throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)

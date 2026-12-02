@@ -137,7 +137,16 @@ public enum ProcessRunner {
             var line = Data()
             var discardingLongLine = false
             let maximumLine = 64 * 1024
-            while let chunk = try? handle.read(upToCount: 32 * 1024), !chunk.isEmpty {
+            var buffer = [UInt8](repeating: 0, count: 32 * 1024)
+            while true {
+                // Use a single pipe read: Foundation can wait for the full requested
+                // byte count or EOF and withhold short progress lines until exit.
+                let count = buffer.withUnsafeMutableBytes { bytes in
+                    Darwin.read(handle.fileDescriptor, bytes.baseAddress!, bytes.count)
+                }
+                if count < 0 && errno == EINTR { continue }
+                guard count > 0 else { break }
+                let chunk = Data(buffer.prefix(count))
                 if tail {
                     capture.data.append(chunk)
                     if capture.data.count > maximum { capture.data.removeFirst(capture.data.count - maximum) }

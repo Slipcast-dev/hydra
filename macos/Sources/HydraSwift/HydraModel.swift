@@ -265,14 +265,14 @@ import HydraCore
             do {
                 guard let script = self.upstreamScript else { return false }
                 _ = try await ProcessRunner.run(URL(fileURLWithPath: "/bin/bash"),
-                    [script.path, kind.rawValue, "arm64", self.upstreamFolder.path], timeout: 310) { [weak self] line in
+                    [script.path, kind.rawValue, "arm64", self.upstreamFolder.path], timeout: 310, onLine: { [weak self] line in
                     Task { @MainActor [weak self] in
                         guard let self, self.toolChecks[kind] != nil else { return }
                         if line == "downloading" { self.toolActivity[kind] = ("Скачиваем " + label + "…", true) }
                         if line == "updating" { self.toolActivity[kind] = ("Обновляем " + label + "…", true) }
                         self.refreshUpdateFooter()
                     }
-                }
+                })
                 return true
             } catch {
                 self.failedTools.insert(kind)
