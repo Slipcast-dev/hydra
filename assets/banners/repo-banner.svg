@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-labelledby="title">
+  <title id="title">HYDRA</title>
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#0b121a"/><stop offset="1" stop-color="#03070b"/></linearGradient>
+    <pattern id="scan" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 .5h4" stroke="#acd4dd" opacity=".05"/></pattern>
+  </defs>
+  <rect width="1280" height="640" fill="#03070b"/>
+  <rect x="92" y="96" width="1096" height="448" rx="19" fill="url(#bg)" stroke="#263943" stroke-width="2"/>
+  <path d="M93 150h1094" stroke="#263943"/>
+  <circle cx="124" cy="124" r="6" fill="#b95758"/><circle cx="146" cy="124" r="6" fill="#b79952"/><circle cx="168" cy="124" r="6" fill="#609a83"/>
+  <rect x="94" y="152" width="1092" height="390" rx="16" fill="url(#scan)"/>
+  <g transform="translate(340 270) scale(3)">  <defs>
+    <pattern id="shade" width="5" height="5" patternUnits="userSpaceOnUse">
+      <rect width="2.5" height="2.5" fill="#e6edf3"/>
+      <rect x="2.5" y="2.5" width="2.5" height="2.5" fill="#e6edf3"/>
+    </pattern>
+  </defs>
+  <!-- H -->
+  <rect x="0" y="0" width="10" height="30" fill="#e6edf3"/>
+  <rect x="20" y="0" width="10" height="30" fill="#e6edf3"/>
+  <rect x="10" y="20" width="10" height="10" fill="#e6edf3"/>
+  <rect x="0" y="30" width="10" height="20" fill="#e6edf3"/>
+  <rect x="20" y="30" width="10" height="20" fill="#e6edf3"/>
+  <!-- Y -->
+  <rect x="40" y="0" width="10" height="20" fill="url(#shade)"/>
+  <rect x="60" y="0" width="10" height="20" fill="url(#shade)"/>
+  <rect x="40" y="20" width="10" height="10" fill="#e6edf3"/>
+  <rect x="50" y="20" width="10" height="20" fill="#e6edf3"/>
+  <rect x="60" y="20" width="10" height="10" fill="#e6edf3"/>
+  <rect x="50" y="40" width="10" height="10" fill="#e6edf3"/>
+  <!-- D -->
+  <rect x="80" y="0" width="10" height="40" fill="#e6edf3"/>
+  <rect x="90" y="0" width="10" height="10" fill="#e6edf3"/>
+  <rect x="100" y="10" width="10" height="10" fill="#e6edf3"/>
+  <rect x="100" y="20" width="10" height="20" fill="url(#shade)"/>
+  <rect x="80" y="40" width="20" height="10" fill="#e6edf3"/>
+  <!-- R -->
+  <rect x="120" y="0" width="10" height="40" fill="#e6edf3"/>
+  <rect x="130" y="0" width="10" height="10" fill="#e6edf3"/>
+  <rect x="140" y="0" width="10" height="20" fill="#e6edf3"/>
+  <rect x="130" y="20" width="10" height="10" fill="#e6edf3"/>
+  <rect x="140" y="30" width="10" height="10" fill="#e6edf3"/>
+  <rect x="120" y="40" width="10" height="10" fill="#e6edf3"/>
+  <rect x="140" y="40" width="10" height="10" fill="#e6edf3"/>
+  <!-- A -->
+  <rect x="160" y="10" width="10" height="30" fill="#e6edf3"/>
+  <rect x="170" y="0" width="10" height="10" fill="#e6edf3"/>
+  <rect x="170" y="20" width="10" height="10" fill="#e6edf3"/>
+  <rect x="180" y="10" width="10" height="30" fill="#e6edf3"/>
+  <rect x="160" y="40" width="10" height="10" fill="#e6edf3"/>
+  <rect x="180" y="40" width="10" height="10" fill="#e6edf3"/>
+
+  </g>
+  <rect x="929" y="388" width="13" height="32" fill="#79d4c2"/>
+</svg>

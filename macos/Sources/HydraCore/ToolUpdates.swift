@@ -11,22 +11,52 @@ public struct ToolUpdates: Sendable {
     private struct Envelope: Decodable { let payload: Data; let signature: Data }
     public let feed: URL
     public let publicKey: Data
+    public enum Kind: String, Sendable {
+        case ytDlp = "yt-dlp"
+        case ffmpeg
+        var versionArgs: [String] { self == .ffmpeg ? ["-version"] : ["--version"] }
+        var asset: String { self == .ffmpeg ? "ffmpeg-macos-arm64" : rawValue }
 
-    public init(feed: URL, publicKey: Data) {
-        self.feed = feed; self.publicKey = publicKey
+        func detectVersion(_ data: Data) -> String? {
+            let output = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            if self == .ytDlp { return ToolUpdates.version(output) == nil ? nil : output }
+            let fields = output.split(whereSeparator: \.isWhitespace)
+            guard fields.count >= 3, fields[0] == "ffmpeg", fields[1] == "version" else { return nil }
+            let value = String(fields[2])
+            return ToolUpdates.version(value) == nil ? nil : value
+        }
+
+        func accepts(_ url: URL) -> Bool {
+            ToolUpdates.isGitHubReleaseAsset(url) &&
+            url.path.lowercased().hasPrefix("/slipcast-dev/hydra/releases/download/") &&
+            url.lastPathComponent == asset
+        }
+    }
+    private let kind: Kind
+
+    public init(feed: URL, publicKey: Data, kind: Kind = .ytDlp) {
+        self.feed = feed; self.publicKey = publicKey; self.kind = kind
     }
 
-    public static func configured() -> Self? {
-        guard let text = Bundle.main.object(forInfoDictionaryKey: "HydraToolUpdateURL") as? String,
+    public static func configured(_ kind: Kind = .ytDlp) -> Self? {
+        let setting = kind == .ffmpeg ? "HydraFFmpegUpdateURL" : "HydraToolUpdateURL"
+        guard let text = Bundle.main.object(forInfoDictionaryKey: setting) as? String,
               let feed = Downloader.validURL(text), feed.scheme?.lowercased() == "https",
               let b64 = Bundle.main.object(forInfoDictionaryKey: "HydraToolUpdatePublicKey") as? String,
               let key = Data(base64Encoded: b64), key.count == 32,
-              feed.host?.lowercased() != "github.com" || isGitHubReleaseAsset(feed) else { return nil }
-        return Self(feed: feed, publicKey: key)
+              isGitHubReleaseAsset(feed) else { return nil }
+        return Self(feed: feed, publicKey: key, kind: kind)
     }
 
-    public static func managedTool(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
-        home.appendingPathComponent("Library/Application Support/HYDRA Swift/Tools/yt-dlp")
+    public static func managedTool(_ kind: Kind = .ytDlp, home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
+        home.appendingPathComponent("Library/Application Support/HYDRA Swift/Tools", isDirectory: true).appendingPathComponent(kind.rawValue)
+    }
+
+    public static func installedManagedTool(_ kind: Kind) -> URL? {
+        let url = managedTool(kind)
+        let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        return values?.isRegularFile == true && values?.isSymbolicLink != true &&
+            FileManager.default.isExecutableFile(atPath: url.path) ? url : nil
     }
 
     static func version(_ raw: String) -> [Int]? {
@@ -80,6 +110,7 @@ public struct ToolUpdates: Sendable {
         }
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForResource = 180
         let session = URLSession(configuration: config, delegate: SameHost(host), delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
         let (bytes, response) = try await session.bytes(from: feed)
@@ -90,21 +121,25 @@ public struct ToolUpdates: Sendable {
             data.append(byte)
         }
         let update = try Self.verify(data, key: publicKey, expectedHost: host)
-        guard let next = Self.version(update.version) else { return nil }
-        let dest = Self.managedTool()
-        for installed in Set([dest, Downloader.locateTool("yt-dlp")].compactMap { $0 }) {
-            if FileManager.default.isExecutableFile(atPath: installed.path) {
-                let current = try await ProcessRunner.run(installed, ["--version"], timeout: 10)
-                guard let version = Self.version(String(decoding: current, as: UTF8.self)) else {
-                    throw HydraError.message("Не удалось определить текущую версию yt-dlp.")
-                }
-                let left = version + Array(repeating: 0, count: 4 - version.count)
-                let right = next + Array(repeating: 0, count: 4 - next.count)
-                if !left.lexicographicallyPrecedes(right) { return nil }
-            }
+        guard kind.accepts(update.url), let next = Self.version(update.version) else {
+            throw HydraError.message("Манифест не соответствует инструменту.")
+        }
+        let dest = Self.managedTool(kind)
+        if let installed = Self.installedManagedTool(kind) {
+            let current = try await ProcessRunner.run(installed, kind.versionArgs, timeout: 40)
+            guard let version = kind.detectVersion(current).flatMap(Self.version) else { return nil }
+            let left = version + Array(repeating: 0, count: 4 - version.count)
+            let right = next + Array(repeating: 0, count: 4 - next.count)
+            if !left.lexicographicallyPrecedes(right) { return nil }
         }
         let (temporary, binaryResponse) = try await session.download(from: update.url)
+        defer { try? FileManager.default.removeItem(at: temporary) }
         try Self.check(binaryResponse, host: host)
+        return try await Self.installDownloadedTool(temporary, update: update, kind: kind, dest: dest)
+    }
+
+    static func installDownloadedTool(_ temporary: URL, update: ToolUpdate, kind: Kind, dest: URL) async throws -> String {
+        guard kind.accepts(update.url) else { throw HydraError.message("Манифест не соответствует инструменту.") }
         let size = try temporary.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         guard (1...100 * 1024 * 1024).contains(size) else { throw HydraError.message("Некорректный размер обновления.") }
         let input = try FileHandle(forReadingFrom: temporary)
@@ -120,12 +155,16 @@ public struct ToolUpdates: Sendable {
         let fm = FileManager.default
         let folder = dest.deletingLastPathComponent()
         try fm.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let attributes = try folder.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard attributes.isDirectory == true, attributes.isSymbolicLink != true else {
+            throw HydraError.message("Неожиданный каталог инструментов.")
+        }
         let staging = folder.appendingPathComponent(UUID().uuidString)
         defer { try? fm.removeItem(at: staging) }
         try fm.copyItem(at: temporary, to: staging)
         try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: staging.path)
-        let actual = try await ProcessRunner.run(staging, ["--version"], timeout: 40)
-        guard String(decoding: actual, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) == update.version else {
+        let actual = try await ProcessRunner.run(staging, kind.versionArgs, timeout: 40)
+        guard kind.detectVersion(actual) == update.version else {
             throw HydraError.message("Версия инструмента не соответствует подписанному манифесту.")
         }
         try Task.checkCancellation()

@@ -28,6 +28,9 @@ const sums = fs.readFileSync('release/SHA256SUMS.txt', 'utf8')
 const official = JSON.parse(fs.readFileSync('scripts/pack-tools.json', 'utf8')).ytDlp
 const toolVersion = new URL(official.url).pathname.split('/').at(-2)
 if (!/^\d{1,4}(\.\d{1,4}){2,3}$/.test(toolVersion ?? '')) throw new Error('The upstream tool must be pinned to a numeric version')
+const tools = process.env.HYDRA_PUBLIC_RELEASE_TOOLS
+if (!tools) throw new Error('Set HYDRA_PUBLIC_RELEASE_TOOLS to the directory with redistributable FFmpeg binaries and source archive')
+const ffmpegVersion = '8.0.2'
 const sha = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 const base = 'https://github.com/Slipcast-dev/hydra/releases/download/' + tag + '/'
 const write = (folder, filename, version, asset, digest) => {
@@ -46,11 +49,30 @@ try {
     write(stage, 'hydra-' + variant + '-dmg.json', appVersion, asset, digest)
   }
   const tool = path.join(stage, 'yt-dlp')
-  execFileSync('/usr/bin/curl', ['--fail', '--silent', '--show-error', '--location',
+  const verifiedTool = process.env.HYDRA_YTDLP_BINARY
+  if (verifiedTool) fs.copyFileSync(path.resolve(verifiedTool), tool)
+  else execFileSync('/usr/bin/curl', ['--fail', '--silent', '--show-error', '--location',
     '--proto', '=https', '--proto-redir', '=https', '--max-time', '100', '--output', tool, official.url])
   const digest = sha(tool)
   if (digest !== official.sha256) throw new Error('Official yt-dlp checksum mismatch')
   write(stage, 'hydra-tools.json', toolVersion, 'yt-dlp', digest)
+  for (const [arch, slice] of [['x64', 'x86_64'], ['arm64', 'arm64']]) {
+    const name = 'ffmpeg-macos-' + arch
+    const source = path.resolve(tools, 'ffmpeg-' + slice)
+    const output = execFileSync('/usr/bin/lipo', ['-archs', source], {encoding: 'utf-8'}).trim()
+    if (output !== slice) throw new Error('Unexpected FFmpeg architecture: ' + output)
+    const content = fs.readFileSync(source)
+    for (const flag of ['--enable-gpl', '--enable-nonfree']) {
+      if (content.includes(Buffer.from(flag))) throw new Error('Unapproved FFmpeg configuration: ' + flag)
+    }
+    const version = execFileSync(source, ['-version'], {encoding: 'utf-8', timeout: 15_000}).split(/\s+/)[2]
+    if (version !== ffmpegVersion) throw new Error('Unexpected FFmpeg version: ' + version)
+    const asset = path.join(stage, name)
+    fs.copyFileSync(source, asset)
+    write(stage, 'hydra-ffmpeg-' + arch + '.json', ffmpegVersion, name, sha(asset))
+  }
+  const sourceArchive = 'HYDRA-' + appVersion + '-third-party-sources.tar.gz'
+  fs.copyFileSync(path.resolve(tools, sourceArchive), path.join(stage, sourceArchive))
   fs.renameSync(stage, output)
-  console.log('Prepared signed metadata and the verified tool asset: ' + path.relative(root, output))
+  console.log('Prepared signed metadata, tool assets, and source archive: ' + path.relative(root, output))
 } finally { fs.rmSync(stage, {recursive: true, force: true}) }

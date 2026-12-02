@@ -11,7 +11,7 @@ if [[ -n "${HYDRA_SWIFT_ARTIFACTS:-}" ]]; then artifacts="$HYDRA_SWIFT_ARTIFACTS
 mkdir -p "$artifacts"
 stage="$(mktemp -d "$artifacts/.stage.XXXXXX")"
 trap 'rm -rf "$stage"' EXIT
-app="$stage/HYDRA Swift.app"
+app="$stage/HYDRA.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 install -m 0755 "$bin/HydraSwift" "$app/Contents/MacOS/HydraSwift"
 cp macos/Resources/Info.plist "$app/Contents/Info.plist"
@@ -40,6 +40,10 @@ if [[ -n "${HYDRA_TOOL_UPDATE_URL:-}${HYDRA_TOOL_UPDATE_PUBLIC_KEY:-}" ]]; then
     { echo 'A signed update feed requires HTTPS and its Ed25519 public key.' >&2; exit 65; }
   /usr/bin/plutil -insert HydraToolUpdateURL -string "$HYDRA_TOOL_UPDATE_URL" "$app/Contents/Info.plist"
   /usr/bin/plutil -insert HydraToolUpdatePublicKey -string "$HYDRA_TOOL_UPDATE_PUBLIC_KEY" "$app/Contents/Info.plist"
+fi
+if [[ -n "${HYDRA_FFMPEG_UPDATE_URL:-}" ]]; then
+  [[ "$HYDRA_FFMPEG_UPDATE_URL" == https://github.com/Slipcast-dev/hydra/releases/* && -n "${HYDRA_TOOL_UPDATE_PUBLIC_KEY:-}" ]] || exit 65
+  /usr/bin/plutil -insert HydraFFmpegUpdateURL -string "$HYDRA_FFMPEG_UPDATE_URL" "$app/Contents/Info.plist"
 fi
 if [[ -n "${HYDRA_INSTALLER_UPDATE_URL:-}" ]]; then
   [[ "$identity" == "-" && -n "${HYDRA_TOOL_UPDATE_PUBLIC_KEY:-}" ]] || { echo "Manual DMG feed requires the project key" >&2; exit 65; }
@@ -80,9 +84,9 @@ else
 fi
 codesign --verify --strict --deep "$app"
 if [[ "$mode" == --dmg ]]; then
-  hdiutil create -volname 'HYDRA Swift' -srcfolder "$app" -format UDZO -ov "$artifacts/HYDRA-Swift-arm64.dmg"
+  hdiutil create -volname HYDRA -srcfolder "$app" -format UDZO -ov "$artifacts/HYDRA-Swift-arm64.dmg"
 fi
-final="$artifacts/HYDRA Swift.app"
+final="$artifacts/HYDRA.app"
 # Only replace the build script's own artifact, never an installed app.
 if [[ -e "$final" ]]; then rm -rf "$final"; fi
 mv "$app" "$final"

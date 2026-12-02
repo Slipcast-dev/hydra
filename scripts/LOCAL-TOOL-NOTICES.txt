@@ -1,4 +1,0 @@
-Local build only. Verify redistribution conditions before publishing.
-yt-dlp: https://github.com/yt-dlp/yt-dlp#license
-FFmpeg: https://ffmpeg.org/legal.html
-ffmpeg-static source and bundled binary notices: https://github.com/eugeneware/ffmpeg-static

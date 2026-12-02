@@ -26,6 +26,7 @@ import HydraCore
     private var analyzedURL: URL?
     private var analysis: Analysis?
     private var checkedUpdates = false
+    @ObservationIgnored private var toolCheck: Task<Void, Never>?
     private var lastAttempt: Operation?
     private enum Operation { case analyze, download }
     private var active: Task<Void, Never>?
@@ -83,7 +84,8 @@ import HydraCore
         lastAttempt = .analyze
         analyzedURL = nil; analysis = nil; video = nil; choices = []; selection = nil; lastFile = nil
         begin(status: "получение данных о видео…") { [self] _ in
-            let info = try await Downloader.installed().probe(url)
+            let downloader = try await preparedDownloader()
+            let info = try await downloader.probe(url)
             try Task.checkCancellation()
             analyzedURL = url
             analysis = info
@@ -101,7 +103,8 @@ import HydraCore
         let dir = URL(fileURLWithPath: settings.outDir, isDirectory: true)
         lastFile = nil
         begin(status: "запуск загрузки…") { [self] id in
-            let file = try await Downloader.installed().download(url, analysis: analysis, choice: option, destination: dir) { [weak self] event in
+            let downloader = try await preparedDownloader()
+            let file = try await downloader.download(url, analysis: analysis, choice: option, destination: dir) { [weak self] event in
                 Task { @MainActor [weak self] in
                     guard let self, self.operationID == id, self.isBusy else { return }
                     self.show(event)
@@ -198,7 +201,38 @@ import HydraCore
         settingsNote = state.joined(separator: " · ")
     }
 
-    var updatesConfigured: Bool { ToolUpdates.configured() != nil }
+    var updatesConfigured: Bool { ToolUpdates.configured() != nil || ToolUpdates.configured(.ffmpeg) != nil }
+
+    private func verifyToolUpdates() -> Task<Void, Never> {
+        if let toolCheck { return toolCheck }
+        toolUpdateInFlight = true
+        let work = Task { [weak self] in
+            defer { self?.toolUpdateInFlight = false; self?.toolCheck = nil }
+            await withTaskGroup(of: Void.self) { group in
+                for kind in [ToolUpdates.Kind.ytDlp, .ffmpeg] {
+                    if let updater = ToolUpdates.configured(kind) {
+                        group.addTask { _ = try? await updater.installIfNewer() }
+                    }
+                }
+            }
+        }
+        toolCheck = work
+        return work
+    }
+
+    private func preparedDownloader() async throws -> Downloader {
+        guard ToolUpdates.configured(.ffmpeg) != nil else { return try Downloader.installed() }
+        if ToolUpdates.installedManagedTool(.ytDlp) == nil || ToolUpdates.installedManagedTool(.ffmpeg) == nil {
+            status = "подготовка инструментов…"
+            await verifyToolUpdates().value
+        }
+        try Task.checkCancellation()
+        guard let yt = ToolUpdates.installedManagedTool(.ytDlp),
+              let ff = ToolUpdates.installedManagedTool(.ffmpeg) else {
+            throw HydraError.message("Не удалось загрузить инструменты HYDRA. Проверьте интернет и повторите попытку.")
+        }
+        return Downloader(ytDlp: yt, ffmpeg: ff)
+    }
 
     func checkForUpdatesOnLaunch() {
         guard !checkedUpdates else { return }
@@ -213,16 +247,11 @@ import HydraCore
 
     func updateTools() {
         guard !isBusy else { return }
-        guard let updates = ToolUpdates.configured() else {
-            settingsNote = "Подписанный канал не настроен. Версии инструментов обновляются через Homebrew или новую сборку."
+        guard updatesConfigured else {
+            settingsNote = "Подписанный канал инструментов не настроен."
             return
         }
-        guard !toolUpdateInFlight else { return }
-        toolUpdateInFlight = true
-        Task { [weak self] in
-            defer { self?.toolUpdateInFlight = false }
-            _ = try? await updates.installIfNewer()
-        }
+        _ = verifyToolUpdates()
     }
 
     private func persist() {

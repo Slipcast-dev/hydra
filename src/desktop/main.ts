@@ -8,7 +8,7 @@ import {formatBytes, formatDuration, formatEta, formatSpeed, shortenPath} from '
 import {addToHistory, loadHistory} from '../lib/history.js'
 import {detectPlatform, isHttpsUrl, isProbablyUrl} from '../lib/platforms.js'
 import {loadSettings, saveSettings} from '../lib/settings.js'
-import {prefetchInstaller, readUpdateConfig, resolvePackagedYtDlp, updatePackagedYtDlp, type UpdateConfig} from './background-updates.js'
+import {prefetchInstaller, readUpdateConfig, locateManagedTool, updateDesktopTool, type DesktopTool, type UpdateConfig} from './background-updates.js'
 import {
   buildChoices,
   cleanupProbeInfo,
@@ -43,6 +43,8 @@ if (!gotSingleInstanceLock) {
 let mainWindow: BrowserWindow | null = null
 let activeController: AbortController | null = null
 let updateController: AbortController | null = null
+const toolController = new AbortController()
+let toolCheck: Promise<unknown> | undefined
 let updateConfig: UpdateConfig = {}
 let operationsInFlight = 0
 let appUpdateReady = false
@@ -100,12 +102,12 @@ function prepareAppUpdates() {
 }
 
 async function runBackgroundUpdateCheck() {
-  if (!app.isPackaged || process.platform !== 'darwin' || (!updateConfig.toolFeed && !updateConfig.installerFeed) || !updateConfig.toolKey ||
+  if (!app.isPackaged || process.platform !== 'darwin' || (!updateConfig.toolFeed && !updateConfig.ffmpegFeed && !updateConfig.installerFeed) || !updateConfig.toolKey ||
       updateInFlight || appUpdateInstalling || quitting) return
   updateInFlight = true
   const controller = new AbortController()
   updateController = controller
-  try { await Promise.allSettled([updatePackagedYtDlp(updateConfig, process.resourcesPath, app.getPath('userData'), controller.signal),
+  try { await Promise.allSettled([checkDesktopTools(),
                                   prefetchInstaller(updateConfig, VERSION, app.getPath('downloads'), controller.signal)]) }
   catch { /* A failed signature, download or network operation leaves the old binary intact. */ }
   finally {
@@ -115,10 +117,29 @@ async function runBackgroundUpdateCheck() {
   }
 }
 
-function resolveDesktopYtDlp(signal: AbortSignal) {
-  if (app.isPackaged && process.platform === 'darwin') {
-    return resolvePackagedYtDlp(process.resourcesPath, app.getPath('userData'))
+function checkDesktopTools() {
+  if (!toolCheck) {
+    toolCheck = readUpdateConfig(process.resourcesPath)
+      .then(config => Promise.allSettled((['yt-dlp', 'ffmpeg'] as const).map(tool =>
+        updateDesktopTool(tool, config, app.getPath('userData'), toolController.signal))))
+      .finally(() => { toolCheck = undefined })
   }
+  return toolCheck
+}
+
+async function resolveDesktopTool(tool: DesktopTool, signal: AbortSignal) {
+  const directory = app.getPath('userData')
+  const found = await locateManagedTool(tool, directory)
+  if (found) return found
+  await checkDesktopTools()
+  signal.throwIfAborted()
+  const installed = await locateManagedTool(tool, directory)
+  if (installed) return installed
+  throw new Error('HYDRA не смогла загрузить ' + tool + '. Проверьте интернет и повторите попытку.')
+}
+
+function resolveDesktopYtDlp(signal: AbortSignal) {
+  if (app.isPackaged && process.platform === 'darwin') return resolveDesktopTool('yt-dlp', signal)
   return ensureYtDlp(status => sendToRenderer(IPC_CHANNELS.PROBE_STATUS, status), signal)
 }
 
@@ -332,7 +353,7 @@ function registerIpcHandlers() {
       const ytdlp = await resolveDesktopYtDlp(controller.signal)
 
       const ffmpegLocation = app.isPackaged && process.platform === 'darwin'
-        ? path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', 'ffmpeg-static', 'ffmpeg')
+        ? await resolveDesktopTool('ffmpeg', controller.signal)
         : await findFfmpeg()
       const settings = loadSettings()
       const outDir = settings.outDir
@@ -461,6 +482,7 @@ if (gotSingleInstanceLock) {
 app.on('before-quit', () => {
   quitting = true
   clearUpdateTimers()
+  toolController.abort()
   updateController?.abort()
   updateController = null
   abortActiveTask()

@@ -16,14 +16,12 @@ exports.default = async function afterPack(context) {
   const product = context.packager.appInfo.productFilename
   const app = path.join(context.appOutDir, product + '.app')
   const contents = path.join(app, 'Contents')
-  const ffmpeg = path.join(contents, 'Resources', 'app.asar.unpacked', 'node_modules', 'ffmpeg-static', 'ffmpeg')
-  const resources = path.join(contents, "Resources")
-  const ytDlp = process.env.HYDRA_PACK_YTDLP
-  if (!ytDlp) throw new Error("Missing verified bundled yt-dlp")
-  execFileSync("/usr/bin/lipo", ["-verify_arch", "x86_64", ytDlp])
-  fs.mkdirSync(path.join(resources, "Tools"), {recursive: true})
-  fs.copyFileSync(ytDlp, path.join(resources, "Tools", "yt-dlp"))
-  fs.chmodSync(path.join(resources, "Tools", "yt-dlp"), 0o755)
+  const resources = path.join(contents, 'Resources')
+  const asar = require('@electron/asar')
+  if (asar.listPackage(path.join(resources, 'app.asar')).some(name => /(?:^|[/\\])(?:ffmpeg|ffprobe|yt-dlp)(?:\.exe)?$/iu.test(name)) ||
+      fs.existsSync(path.join(resources, 'Tools', 'yt-dlp'))) {
+    throw new Error('Desktop installers must not contain external media executables')
+  }
   const feed = "https://github.com/Slipcast-dev/hydra/releases/latest/download/"
   const toolKey = process.env.HYDRA_PACK_UPDATE_KEY
   if (!toolKey) throw new Error("Missing update project key")
@@ -31,20 +29,12 @@ exports.default = async function afterPack(context) {
     ...(process.env.HYDRA_SIGN_IDENTITY
       ? {electronFeed: feed + "hydra-electron-x64.json"}
       : {installerFeed: feed + "hydra-electron-x64-dmg.json"}),
-    toolFeed: feed + "hydra-tools.json", toolKey,
+    toolFeed: feed + "hydra-tools.json", ffmpegFeed: feed + "hydra-ffmpeg-x64.json", toolKey,
   }))
-  const stagedFFmpeg = process.env.HYDRA_PACK_FFMPEG
-  if (stagedFFmpeg) {
-    if (output('/usr/bin/lipo', ['-archs', stagedFFmpeg]) !== mode.slice) throw new Error('Wrong staged ffmpeg architecture')
-    fs.mkdirSync(path.dirname(ffmpeg), {recursive: true})
-    fs.rmSync(ffmpeg, {force: true})
-    fs.copyFileSync(stagedFFmpeg, ffmpeg)
-    fs.chmodSync(ffmpeg, 0o755)
-  }
   const min = output('/usr/libexec/PlistBuddy', ['-c', 'Print :LSMinimumSystemVersion', path.join(contents, 'Info.plist')])
   if (min !== mode.os) throw new Error('Unexpected LSMinimumSystemVersion: ' + min)
   const runtime = path.join(contents, 'Frameworks', 'Electron Framework.framework', 'Electron Framework')
-  for (const bin of [path.join(contents, 'MacOS', product), runtime, ffmpeg]) {
+  for (const bin of [path.join(contents, 'MacOS', product), runtime]) {
     if (output('/usr/bin/lipo', ['-archs', bin]) !== mode.slice) throw new Error('Architecture mismatch: ' + bin)
     const deployment = output('/usr/bin/otool', ['-l', bin]).match(/(?:minos|version)\s+(\d+)(?:\.\d+)?(?:\.\d+)?/g) ?? []
     const minos = deployment.find(line => line.startsWith('minos'))
@@ -55,7 +45,6 @@ exports.default = async function afterPack(context) {
       throw new Error('Binary needs a newer macOS: ' + bin)
     }
   }
-  execFileSync('/usr/bin/codesign', ['--force', '--sign', '-', ffmpeg], {stdio: 'inherit'})
   if (!process.env.HYDRA_SIGN_IDENTITY) {
     execFileSync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', app], {stdio: 'inherit'})
     execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', app], {stdio: 'inherit'})

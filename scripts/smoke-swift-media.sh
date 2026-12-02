@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-tools="$PWD/.swift-artifacts/HYDRA Swift.app/Contents/Resources/Tools"
+tools="${HYDRA_SMOKE_TOOLS_DIR:-$PWD/.swift-artifacts/HYDRA.app/Contents/Resources/Tools}"
 yt="$tools/yt-dlp"
 ff="$tools/ffmpeg"
 [[ -x "$yt" && -x "$ff" ]] || { echo "Build HYDRA Swift with bundled tools first." >&2; exit 66; }

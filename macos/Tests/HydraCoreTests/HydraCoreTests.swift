@@ -4,6 +4,38 @@ import XCTest
 @testable import HydraCore
 
 final class HydraCoreTests: XCTestCase {
+    func testFirstToolInstallAndTamperedReplacement() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let downloaded = folder.appendingPathComponent("download")
+        let dest = folder.appendingPathComponent("tools/ffmpeg")
+        let bytes = Data("#!/bin/sh\nprintf '%s\\n' 'ffmpeg version 8.0.2'\n".utf8)
+        try bytes.write(to: downloaded)
+        let hash = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        let url = URL(string: "https://github.com/Slipcast-dev/hydra/releases/download/v1.2.0/ffmpeg-macos-arm64")!
+        let good = ToolUpdate(version: "8.0.2", url: url, sha256: hash)
+        let installed = try await ToolUpdates.installDownloadedTool(downloaded, update: good, kind: .ffmpeg, dest: dest)
+        XCTAssertEqual(installed, "8.0.2")
+        XCTAssertTrue(FileManager.default.isExecutableFile(atPath: dest.path))
+        try Data("tampered".utf8).write(to: downloaded)
+        do {
+            _ = try await ToolUpdates.installDownloadedTool(downloaded, update: good, kind: .ffmpeg, dest: dest)
+            XCTFail("Accepted tampered binary")
+        } catch { }
+        XCTAssertEqual(try Data(contentsOf: dest), bytes)
+    }
+
+    func testDesktopToolAssetMatchesAppleSiliconAndVersion() {
+        let base = "https://github.com/Slipcast-dev/hydra/releases/download/v1.2.0/"
+        XCTAssertTrue(ToolUpdates.Kind.ffmpeg.accepts(URL(string: base + "ffmpeg-macos-arm64")!))
+        XCTAssertFalse(ToolUpdates.Kind.ffmpeg.accepts(URL(string: base + "ffmpeg-macos-x64")!))
+        XCTAssertFalse(ToolUpdates.Kind.ffmpeg.accepts(URL(string: base + "yt-dlp")!))
+        XCTAssertTrue(ToolUpdates.Kind.ytDlp.accepts(URL(string: base + "yt-dlp")!))
+        XCTAssertEqual(ToolUpdates.Kind.ffmpeg.detectVersion(Data("ffmpeg version 8.0.2 Copyright".utf8)), "8.0.2")
+        XCTAssertNil(ToolUpdates.Kind.ffmpeg.detectVersion(Data("tool version 8.0.2".utf8)))
+    }
+
     func testURLRejectsNonHTTPAndCredentials() {
         XCTAssertNotNil(Downloader.validURL(" https://example.org/watch?v=3 "))
         for value in ["file:///etc/hosts", "https://user@host.com/", "--exec", "https://x.org/\na", "https://"] {

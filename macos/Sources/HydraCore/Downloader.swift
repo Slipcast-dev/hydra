@@ -49,10 +49,8 @@ public struct Downloader: Sendable {
     }
 
     public static func locateTool(_ name: String, bundled: URL? = Bundle.main.resourceURL) -> URL? {
-        if name == "yt-dlp" {
-            let managed = ToolUpdates.managedTool()
-            if FileManager.default.isExecutableFile(atPath: managed.path) { return managed }
-        }
+        if let kind = ToolUpdates.Kind(rawValue: name),
+           let managed = ToolUpdates.installedManagedTool(kind) { return managed }
         let locations = [bundled?.appendingPathComponent("Tools"),
                          URL(fileURLWithPath: "/opt/homebrew/bin"), URL(fileURLWithPath: "/usr/local/bin")].compactMap { $0 }
         return locations.map { $0.appendingPathComponent(name) }.first {

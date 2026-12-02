@@ -7,7 +7,7 @@ import {installerName, newerRelease, releaseVersion, trustedReleaseTransport, tr
 
 const run = promisify(execFile)
 
-export type UpdateConfig = {electronFeed?: string; installerFeed?: string; toolFeed?: string; toolKey?: string}
+export type UpdateConfig = {electronFeed?: string; installerFeed?: string; toolFeed?: string; ffmpegFeed?: string; toolKey?: string}
 
 export async function readUpdateConfig(resources: string): Promise<UpdateConfig> {
   try {
@@ -16,16 +16,31 @@ export async function readUpdateConfig(resources: string): Promise<UpdateConfig>
       electronFeed: typeof raw.electronFeed === 'string' && trustedReleaseUrl(raw.electronFeed) ? raw.electronFeed : undefined,
       installerFeed: typeof raw.installerFeed === 'string' && trustedReleaseUrl(raw.installerFeed) ? raw.installerFeed : undefined,
       toolFeed: typeof raw.toolFeed === 'string' && trustedReleaseUrl(raw.toolFeed) ? raw.toolFeed : undefined,
+      ffmpegFeed: typeof raw.ffmpegFeed === 'string' && trustedReleaseUrl(raw.ffmpegFeed) ? raw.ffmpegFeed : undefined,
       toolKey: validToolKey(raw.toolKey) ? raw.toolKey : undefined,
     }
   } catch { return {} }
 }
 
-export async function resolvePackagedYtDlp(resources: string, userData: string): Promise<string> {
-  for (const bin of [path.join(userData, 'verified-tools', 'yt-dlp'), path.join(resources, 'Tools', 'yt-dlp')]) {
-    try { await fs.access(bin, fs.constants.X_OK); return bin } catch { /* Try fallback. */ }
-  }
-  throw new Error('В установщике HYDRA отсутствует yt-dlp.')
+export type DesktopTool = 'yt-dlp' | 'ffmpeg'
+
+export async function locateManagedTool(tool: DesktopTool, userData: string): Promise<string | undefined> {
+  const bin = path.join(userData, 'verified-tools', tool)
+  try {
+    if (!(await fs.lstat(bin)).isFile()) return undefined
+    await fs.access(bin, fs.constants.X_OK)
+    return bin
+  } catch { return undefined }
+}
+
+export function desktopToolVersion(tool: DesktopTool, output: string): string | undefined {
+  const value = tool === 'yt-dlp' ? output.trim() : /^ffmpeg version (\d{1,4}\.\d{1,4}\.\d{1,4})(?:\s|$)/.exec(output)?.[1]
+  return value && releaseVersion(value) ? value : undefined
+}
+
+export function desktopToolAsset(tool: DesktopTool, url: string): boolean {
+  return trustedReleaseUrl(url) && new URL(url).pathname.split('/')[4] === 'download' &&
+    new URL(url).pathname.split('/').at(-1) === (tool === 'ffmpeg' ? 'ffmpeg-macos-x64' : 'yt-dlp')
 }
 
 async function getAsset(url: string, signal: AbortSignal): Promise<Response> {
@@ -64,16 +79,22 @@ async function signedAsset(feed: string, key: string, cancelled: AbortSignal) {
   return verifyToolManifest(Buffer.concat(chunks), key)
 }
 
-export async function updatePackagedYtDlp(config: UpdateConfig, resources: string, userData: string,
-                                         cancelled: AbortSignal): Promise<boolean> {
-  if (!config.toolFeed || !config.toolKey) return false
-  const next = await signedAsset(config.toolFeed, config.toolKey, cancelled)
-  const installed = await resolvePackagedYtDlp(resources, userData)
-  const current = (await run(installed, ['--version'], {timeout: 40_000, signal: cancelled})).stdout.trim()
-  if (!releaseVersion(current) || !newerRelease(next.version, current)) return false
-
+export async function updateDesktopTool(tool: DesktopTool, config: UpdateConfig, userData: string,
+                                        cancelled: AbortSignal): Promise<boolean> {
+  const feed = tool === 'ffmpeg' ? config.ffmpegFeed : config.toolFeed
+  if (!feed || !config.toolKey) return false
+  const next = await signedAsset(feed, config.toolKey, cancelled)
+  if (!desktopToolAsset(tool, next.url)) throw new Error('Unexpected tool asset')
+  const options = {timeout: 40_000, signal: cancelled}
+  const args = [tool === 'ffmpeg' ? '-version' : '--version']
+  const installed = await locateManagedTool(tool, userData)
+  if (installed) {
+    const current = desktopToolVersion(tool, (await run(installed, args, options)).stdout)
+    if (!current || !newerRelease(next.version, current)) return false
+  }
   const directory = path.join(userData, 'verified-tools')
   await fs.mkdir(directory, {recursive: true, mode: 0o700})
+  if (!(await fs.lstat(directory)).isDirectory()) throw new Error('Unexpected tool directory')
   const staging = path.join(directory, randomUUID() + '.update')
   try {
     const data = await getAsset(next.url, AbortSignal.any([cancelled, AbortSignal.timeout(180_000)]))
@@ -86,7 +107,7 @@ export async function updatePackagedYtDlp(config: UpdateConfig, resources: strin
         const {done, value} = await reader.read()
         if (done) break
         bytes += value.byteLength
-        if (bytes > 100 * 1024 * 1024) throw new Error('Oversized yt-dlp')
+        if (bytes > 100 * 1024 * 1024) throw new Error('Oversized tool')
         hash.update(value)
         for (let offset = 0; offset < value.byteLength;) {
           const result = await handle.write(value, offset)
@@ -95,12 +116,12 @@ export async function updatePackagedYtDlp(config: UpdateConfig, resources: strin
         }
       }
     } finally { await reader.cancel().catch(() => undefined); reader.releaseLock(); await handle.close() }
-    if (!bytes || hash.digest('hex') !== next.sha256) throw new Error('yt-dlp hash mismatch')
+    if (!bytes || hash.digest('hex') !== next.sha256) throw new Error('Tool hash mismatch')
     await fs.chmod(staging, 0o700)
-    const actual = (await run(staging, ['--version'], {timeout: 40_000, signal: cancelled})).stdout.trim()
-    if (actual !== next.version) throw new Error('yt-dlp version mismatch')
+    const actual = desktopToolVersion(tool, (await run(staging, args, options)).stdout)
+    if (actual !== next.version) throw new Error('Tool version mismatch')
     cancelled.throwIfAborted()
-    await fs.rename(staging, path.join(directory, 'yt-dlp'))
+    await fs.rename(staging, path.join(directory, tool))
     return true
   } finally { await fs.rm(staging, {force: true}).catch(() => undefined) }
 }

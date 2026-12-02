@@ -1,29 +1,23 @@
-<div align="center">
+# HYDRA
 
-<img src="assets/banners/repo-banner.png" alt="HYDRA — Desktop & CLI Media Downloader" width="100%" />
+**Русский** · [English](README.en.md)
 
-<br/><br/>
+![HYDRA](assets/banners/repo-banner.svg)
 
-<a href="https://github.com/Slipcast-dev/hydra/releases/latest"><img src="https://img.shields.io/github/v/release/Slipcast-dev/hydra?color=22d3ee&style=for-the-badge&label=Release" alt="Latest Release" /></a>
-<a href="https://github.com/Slipcast-dev/hydra/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Slipcast-dev/hydra/ci.yml?branch=main&label=CI&style=for-the-badge" alt="CI Status" /></a>
-<a href="LICENSE"><img src="https://img.shields.io/github/license/Slipcast-dev/hydra?color=0ea5e9&style=for-the-badge" alt="MIT License" /></a>
-<img src="https://img.shields.io/badge/macOS-Intel%2013%2B%20%7C%20ARM%2015%2B-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS Intel 13+ / ARM 15+" />
-<img src="https://img.shields.io/badge/Node.js-22%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js 22+" />
-<img src="https://img.shields.io/badge/Electron-35-47848F?style=for-the-badge&logo=electron&logoColor=white" alt="Electron 35" />
+[![Release](https://img.shields.io/github/v/release/Slipcast-dev/hydra?style=for-the-badge)](https://github.com/Slipcast-dev/hydra/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Slipcast-dev/hydra/total?style=for-the-badge)](https://github.com/Slipcast-dev/hydra/releases)
+[![Stars](https://img.shields.io/github/stars/Slipcast-dev/hydra?style=for-the-badge)](https://github.com/Slipcast-dev/hydra/stargazers)
+[![CI](https://img.shields.io/github/actions/workflow/status/Slipcast-dev/hydra/ci.yml?branch=main&style=for-the-badge)](https://github.com/Slipcast-dev/hydra/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-0ea5e9?style=for-the-badge)](LICENSE)
 
-<br/><br/>
+HYDRA загружает видео в MP4 и аудио в MP3. Вставьте ссылку, выберите качество и папку сохранения. Отдельный CLI/TUI доступен для macOS, Windows и Linux.
 
-**HYDRA: Electron Intel x64 (macOS 13+) и Swift Apple Silicon ARM64 (macOS 15+). Отдельный кроссплатформенный CLI/TUI продолжает работать на TypeScript.**
+| Ваш Mac | Минимальная macOS | Установщик |
+| --- | --- | --- |
+| Intel (x64) | macOS 13 Ventura | [Скачать Intel DMG](https://github.com/Slipcast-dev/hydra/releases/download/v1.2.0/HYDRA-1.2.0-electron-x64.dmg) |
+| Apple Silicon (ARM64, M‑серия) | macOS 15 Sequoia | [Скачать Apple Silicon DMG](https://github.com/Slipcast-dev/hydra/releases/download/v1.2.0/HYDRA-1.2.0-swift-arm64.dmg) |
 
-Вставьте ссылку, выберите разрешение **MP4** или аудиодорожку **MP3** — готово. Без рекламы, всплывающих окон и сторонних веб-сервисов.
-
-<br/>
-
-[Возможности](#-возможности) · [Как пользоваться](#-как-пользоваться) · [Установка](#-установка) · [CLI и TUI](#-консольный-режим-cli--tui) · [Документация](#-документация) · [Скачать релиз](https://github.com/Slipcast-dev/hydra/releases/latest)
-
-</div>
-
----
+[Последний релиз](https://github.com/Slipcast-dev/hydra/releases/latest) · [SHA-256](https://github.com/Slipcast-dev/hydra/releases/download/v1.2.0/SHA256SUMS.txt) · [Установка](docs/INSTALLATION.md) · [Обновления](docs/UPDATES.md)
 
 ## ✨ Возможности
 
@@ -33,11 +27,11 @@
 
 - **Две сборки для Mac:** Electron Intel x64 (macOS 13+) и Swift Apple Silicon ARM64 (macOS 15+). Swift использует нативный интерфейс без Electron и Node.js.
 - **Поддержка 1 800+ сайтов** — YouTube, YouTube Music, X/Twitter, Instagram, Threads, TikTok, Vimeo, Twitch, Reddit, Facebook и другие площадки на базе `yt-dlp`.
-- **Превью и выбор качества** — отображает обложку, название, автора, длительность, доступные разрешения **MP4** с примерным размером файла, а также извлечение аудио в **MP3** через встроенный `ffmpeg-static`.
+- **Превью и выбор качества** — отображает обложку, название, автора, длительность, доступные разрешения **MP4** с примерным размером файла, а также извлечение аудио в **MP3** через FFmpeg.
 - **Определение буфера обмена** — автоматически находит скопированную ссылку и предлагает вставить её в один клик (или клавишей `Tab` в TUI).
 - **Выбор папки сохранения** — по умолчанию используется `~/Downloads`, но можно выбрать любую папку (сохраняется между запусками) или передать `-o <папка>` в CLI.
 - **История загрузок и темы** — хранит до 50 недавних URL; поддерживает темы `Авто` (следует системе), `Светлая` и `Тёмная`.
-- **Фоновое автообновление `yt-dlp` с проверкой SHA-256** — проверяет свежие релизы через 3 секунды после запуска Electron-приложения и далее каждые 6 часов, сверяет бинарник с `SHA2-256SUMS`, верифицирует запуск и атомарно обновляет его (с отложенным автоперезапуском при активной задаче).
+- **Фоновые обновления:** при первом запуске HYDRA скачивает проверенные `yt-dlp` и FFmpeg. Затем проверяет обновления обоих инструментов и сохраняет новый проверенный DMG в «Загрузки → HYDRA Updates». Приложение устанавливается вручную.
 - **Полноценный CLI / TUI** — команда `hydra` для терминала (macOS / Windows / Linux) с поддержкой клавиатуры и кликов мышью.
 
 ---
@@ -62,7 +56,7 @@
 
 [Установка и выбор сборки](docs/INSTALLATION.md) · [Архитектура](docs/ARCHITECTURE.md) · [Swift-проект](docs/SWIFT.md)
 
-Локальная команда npm run pack:mac пересобирает два DMG и формирует SHA256SUMS.txt в release/. Образы являются локальными и не нотариализованы. CLI из исходников требует Node.js 22+.
+Десктопные сборки не нотариализованы Apple. Проверьте контрольную сумму образа перед установкой. При первом запуске нужен интернет для загрузки инструментов. Готовые приложения не требуют Node.js; для сборки CLI нужен Node.js 22+.
 
 ## ⌨️ Консольный режим (CLI / TUI)
 
@@ -117,7 +111,7 @@ hydra [url]
 - Все веб-разрешения заблокированы на уровне `session.defaultSession`, а все IPC-вызовы проверяют доверенный источник (`event.senderFrame`).
 - Доступ к нативным возможностям предоставляется только через узкий мост `window.hydra` в `preload.cjs`; в `renderer` отсутствует `.innerHTML`, действует строгий CSP (`default-src 'none'`) и `referrerpolicy="no-referrer"`.
 - Запрещены произвольные переходы (`will-navigate`) и новые окна (`setWindowOpenHandler`); при загрузке передаётся только числовой индекс `choiceIndex`, а `yt-dlp` запускается с `--no-exec` и терминатором `--`.
-- Скачиваемый `yt-dlp` проходит обязательную проверку SHA-256 по `SHA2-256SUMS` до выдачи прав на запуск.
+- Компоненты фонового обновления Desktop проверяют подпись Ed25519 и SHA-256 перед использованием файла. Подробнее: [Обновления](docs/UPDATES.md).
 
 Подробнее об уязвимостях и отчётах см. [SECURITY.md](SECURITY.md).
 
@@ -165,11 +159,11 @@ src/
 
 | Команда | Назначение |
 | ------- | ---------- |
-| `npm run build` | Очищает `dist/` и собирает CLI, `main.js`, `preload.cjs` и `renderer` (`node20`, `treeshake`) |
+| `npm run build` | Очищает `dist/` и собирает CLI и Electron |
 | `npm run dev` | Пересборка в режиме наблюдения (`tsup --watch`) |
 | `npm run start` | Запуск собранного Electron-приложения (`electron .`) |
 | `npm run desktop` | Сборка и запуск Electron-приложения |
-| npm run pack:mac | Собрать два локальных DMG и SHA256SUMS.txt в release/ |
+| `npm run pack:mac` | Собрать два DMG и `SHA256SUMS.txt` в `release/` |
 | `npm run cli` | Запуск собранного CLI (`node dist/cli.js`) |
 | `npm test` | Запуск модульных тестов (`tsx --test src/**/*.test.ts`) |
 | `npm run typecheck` | Проверка типов TypeScript (`tsc --noEmit`) |
@@ -181,7 +175,7 @@ src/
 
 - [docs/INSTALLATION.md](docs/INSTALLATION.md) — выбор одного из двух DMG, сборка и CLI.
 - [docs/USAGE.md](docs/USAGE.md) — подробное руководство по Desktop и CLI/TUI, горячие клавиши и устранение неполадок.
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — архитектура, контракты IPC, безопасность Electron, SHA-256 проверка и конвейер сборки `arm64`.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — архитектура, контракты IPC, безопасность Electron, SHA-256 проверка и сборка Intel и Apple Silicon.
 - [CHANGELOG.md](CHANGELOG.md) — история изменений релизов.
 - [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [SECURITY.md](SECURITY.md)
 

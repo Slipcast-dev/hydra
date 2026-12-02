@@ -12,7 +12,8 @@ body:
     attributes:
       label: Режим работы
       options:
-        - Desktop (Electron)
+        - Desktop (Intel / Electron)
+        - Desktop (Apple Silicon / Swift)
         - CLI / TUI (терминал)
     validations:
       required: true
@@ -20,15 +21,15 @@ body:
     id: version
     attributes:
       label: Версия HYDRA
-      description: Например, v1.1.0 или хеш коммита
-      placeholder: "1.1.0"
+      description: Например, v1.2.0 или хеш коммита
+      placeholder: "1.2.0"
     validations:
       required: true
   - type: input
     id: os
     attributes:
       label: Операционная система
-      placeholder: "macOS 15+ (Apple Silicon M1–M5) / Windows 11 / Ubuntu 24.04"
+      placeholder: "macOS 13+ (Intel) / macOS 15+ (Apple Silicon) / Windows / Linux"
     validations:
       required: true
   - type: textarea
