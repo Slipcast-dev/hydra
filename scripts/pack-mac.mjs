@@ -14,6 +14,11 @@ const localFFmpeg = path.resolve('node_modules/ffmpeg-static/ffmpeg')
 const ffmpegMeta = JSON.parse(fs.readFileSync('node_modules/ffmpeg-static/package.json', 'utf8'))
 const toolConfig = JSON.parse(fs.readFileSync('scripts/pack-tools.json', 'utf8'))
 const release = path.resolve('release')
+const signingIdentity = process.env.HYDRA_SIGN_IDENTITY || null
+if (signingIdentity && !signingIdentity.startsWith('Developer ID Application:')) throw new Error('Use a Developer ID Application identity, or omit HYDRA_SIGN_IDENTITY for local builds')
+const releaseToolFeed = 'https://github.com/Slipcast-dev/hydra/releases/latest/download/hydra-tools.json'
+const projectKey = fs.readFileSync('scripts/update-public-key.txt', 'utf8').trim()
+if (Buffer.from(projectKey, 'base64').length !== 32 || Buffer.from(projectKey, 'base64').toString('base64') !== projectKey) throw new Error('Invalid project update pin')
 const work = fs.mkdtempSync(path.join(root, '.hydra-pack-'))
 const prepared = path.join(work, 'release')
 fs.mkdirSync(prepared)
@@ -65,23 +70,26 @@ function knownGenerated(name) {
   return name === 'SHA256SUMS.txt' || name === '.DS_Store' ||
     /^HYDRA-\d+\.\d+\.\d+(-electron|-swift)?-(arm64|x64)\.dmg(\.blockmap)?$/.test(name)
 }
-async function packageElectron(entry, ffmpeg) {
+async function packageElectron(entry, ffmpeg, ytDlp) {
   const dir = path.join(work, entry.arch)
   process.env.HYDRA_PACK_FFMPEG = ffmpeg
+  process.env.HYDRA_PACK_YTDLP = ytDlp
+  process.env.HYDRA_PACK_UPDATE_KEY = projectKey
   try {
     await build({
       projectDir: root, publish: 'never',
       targets: Platform.MAC.createTarget('dir', entry.builder),
       config: {
         directories: {output: dir},
-        mac: {minimumSystemVersion: entry.min, identity: null},
+        mac: {minimumSystemVersion: entry.min, identity: signingIdentity, hardenedRuntime: Boolean(signingIdentity), notarize: false},
         npmRebuild: false,
       },
     })
-  } finally { delete process.env.HYDRA_PACK_FFMPEG }
+  } finally { delete process.env.HYDRA_PACK_FFMPEG; delete process.env.HYDRA_PACK_YTDLP; delete process.env.HYDRA_PACK_UPDATE_KEY }
   const directory = fs.readdirSync(dir).find(name => /^mac(?:-|$)/.test(name) && fs.statSync(path.join(dir, name)).isDirectory())
   if (!directory) throw new Error('Missing staged Electron bundle for ' + entry.arch)
   const app = path.join(dir, directory, 'HYDRA.app')
+  run('/usr/bin/codesign', ['--verify', '--deep', '--strict', app])
   const dmG = path.join(prepared, 'HYDRA-' + pkg.version + '-electron-' + entry.arch + '.dmg')
   run('/usr/bin/hdiutil', ['create', '-volname', 'HYDRA', '-srcfolder', app, '-format', 'UDZO', dmG])
   run('/usr/bin/hdiutil', ['verify', dmG])
@@ -99,12 +107,15 @@ try {
   const intelFFmpeg = await ffmpegFor(intel)
   const armFFmpeg = await ffmpegFor(appleSilicon)
   const yt = ytdlpForSwift()
-  outputs.push(await packageElectron(intel, intelFFmpeg))
+  outputs.push(await packageElectron(intel, intelFFmpeg, yt))
 
   const swiftWork = path.join(work, 'swift-artifacts')
   run('/bin/bash', ['scripts/build-swift.sh', '--dmg'], {
     cwd: root,
     env: {...process.env, HYDRA_SWIFT_ARTIFACTS: swiftWork, HYDRA_YTDLP_BINARY: yt, HYDRA_FFMPEG_BINARY: armFFmpeg,
+          HYDRA_TOOL_UPDATE_URL: releaseToolFeed,
+          HYDRA_TOOL_UPDATE_PUBLIC_KEY: projectKey,
+          HYDRA_INSTALLER_UPDATE_URL: signingIdentity ? '' : 'https://github.com/Slipcast-dev/hydra/releases/latest/download/hydra-swift-arm64-dmg.json',
           HYDRA_TOOL_NOTICES: path.join(root, 'scripts', 'LOCAL-TOOL-NOTICES.txt')},
   })
   const swift = path.join(prepared, 'HYDRA-' + pkg.version + '-swift-arm64.dmg')

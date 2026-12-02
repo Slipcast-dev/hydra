@@ -17,6 +17,22 @@ exports.default = async function afterPack(context) {
   const app = path.join(context.appOutDir, product + '.app')
   const contents = path.join(app, 'Contents')
   const ffmpeg = path.join(contents, 'Resources', 'app.asar.unpacked', 'node_modules', 'ffmpeg-static', 'ffmpeg')
+  const resources = path.join(contents, "Resources")
+  const ytDlp = process.env.HYDRA_PACK_YTDLP
+  if (!ytDlp) throw new Error("Missing verified bundled yt-dlp")
+  execFileSync("/usr/bin/lipo", ["-verify_arch", "x86_64", ytDlp])
+  fs.mkdirSync(path.join(resources, "Tools"), {recursive: true})
+  fs.copyFileSync(ytDlp, path.join(resources, "Tools", "yt-dlp"))
+  fs.chmodSync(path.join(resources, "Tools", "yt-dlp"), 0o755)
+  const feed = "https://github.com/Slipcast-dev/hydra/releases/latest/download/"
+  const toolKey = process.env.HYDRA_PACK_UPDATE_KEY
+  if (!toolKey) throw new Error("Missing update project key")
+  fs.writeFileSync(path.join(resources, "hydra-updates.json"), JSON.stringify({
+    ...(process.env.HYDRA_SIGN_IDENTITY
+      ? {electronFeed: feed + "hydra-electron-x64.json"}
+      : {installerFeed: feed + "hydra-electron-x64-dmg.json"}),
+    toolFeed: feed + "hydra-tools.json", toolKey,
+  }))
   const stagedFFmpeg = process.env.HYDRA_PACK_FFMPEG
   if (stagedFFmpeg) {
     if (output('/usr/bin/lipo', ['-archs', stagedFFmpeg]) !== mode.slice) throw new Error('Wrong staged ffmpeg architecture')
@@ -40,7 +56,9 @@ exports.default = async function afterPack(context) {
     }
   }
   execFileSync('/usr/bin/codesign', ['--force', '--sign', '-', ffmpeg], {stdio: 'inherit'})
-  execFileSync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', app], {stdio: 'inherit'})
-  execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', app], {stdio: 'inherit'})
-  console.log('Verified ' + mode.slice + ', macOS ' + min + ', and local ad-hoc signature')
+  if (!process.env.HYDRA_SIGN_IDENTITY) {
+    execFileSync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', app], {stdio: 'inherit'})
+    execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', app], {stdio: 'inherit'})
+  }
+  console.log('Verified ' + mode.slice + ' and macOS ' + min)
 }

@@ -21,6 +21,8 @@ import HydraCore
     private(set) var error: String?
     private(set) var lastFile: URL?
     private(set) var isBusy = false
+    private(set) var toolUpdateInFlight = false
+    var appUpdateInstalling = false
     private var analyzedURL: URL?
     private var analysis: Analysis?
     private var checkedUpdates = false
@@ -33,7 +35,7 @@ import HydraCore
         switch settings.themeMode { case .auto: return nil; case .light: return .light; case .dark: return .dark }
     }
     var canDownload: Bool {
-        !isBusy && updateBanner == nil && analyzedURL == Downloader.validURL(input) && choices.contains(where: { $0.id == selection })
+        !isBusy && !appUpdateInstalling && analyzedURL == Downloader.validURL(input) && choices.contains(where: { $0.id == selection })
     }
 
     func refreshClipboard() {
@@ -73,7 +75,7 @@ import HydraCore
     }
 
     func analyze() {
-        guard !isBusy, updateBanner == nil else { return }
+        guard !isBusy, !appUpdateInstalling else { return }
         guard let url = Downloader.validURL(input) else { error = "Это не похоже на ссылку — вставьте полный URL (https://...)"; return }
         input = url.absoluteString
         lastSubmitted = input
@@ -202,6 +204,11 @@ import HydraCore
         guard !checkedUpdates else { return }
         checkedUpdates = true
         if updatesConfigured { updateTools() }
+        if let installer = ToolUpdates.configuredInstaller(),
+           let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+           let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first {
+            Task { _ = try? await installer.prefetchInstaller(current: version, downloads: downloads) }
+        }
     }
 
     func updateTools() {
@@ -210,19 +217,11 @@ import HydraCore
             settingsNote = "Подписанный канал не настроен. Версии инструментов обновляются через Homebrew или новую сборку."
             return
         }
-        guard updateBanner == nil else { return }
-        updateBanner = "Проверка обновления yt-dlp…"
+        guard !toolUpdateInFlight else { return }
+        toolUpdateInFlight = true
         Task { [weak self] in
-            defer { self?.updateBanner = nil }
-            guard let self, !self.isBusy else { return }
-            do {
-                if let version = try await updates.installIfNewer() {
-                    self.updateBanner = "yt-dlp обновлён до \(version)."
-                    try? await Task.sleep(for: .seconds(2))
-                }
-            } catch {
-                self.settingsNote = error.localizedDescription
-            }
+            defer { self?.toolUpdateInFlight = false }
+            _ = try? await updates.installIfNewer()
         }
     }
 

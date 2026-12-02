@@ -100,6 +100,30 @@ final class HydraCoreTests: XCTestCase {
         XCTAssertEqual(Set(try fm.contentsOfDirectory(atPath: out.path)), ["Fixture.mp4", "Fixture (2).mp4"])
     }
 
+    func testManualInstallerChecksArchitectureAndChecksumWithoutOverwriting() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        let input = root.appendingPathComponent("original")
+        let bytes = Data("test-only image bytes".utf8)
+        try bytes.write(to: input)
+        let folder = root.appendingPathComponent("HYDRA Updates")
+        let sha = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        let url = try XCTUnwrap(URL(string: "https://github.com/Slipcast-dev/hydra/releases/download/v1.2.0/HYDRA-1.2.0-swift-arm64.dmg"))
+        let item = ToolUpdate(version: "1.2.0", url: url, sha256: sha)
+        XCTAssertTrue(try ToolUpdates.saveInstaller(input, item: item, folder: folder))
+        XCTAssertFalse(try ToolUpdates.saveInstaller(input, item: item, folder: folder))
+        let saved = folder.appendingPathComponent(url.lastPathComponent)
+        XCTAssertEqual(try Data(contentsOf: saved), bytes)
+        XCTAssertNotNil(try saved.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties)
+        let mismatch = ToolUpdate(version: "1.2.0", url: url, sha256: String(repeating: "f", count: 64))
+        XCTAssertThrowsError(try ToolUpdates.saveInstaller(input, item: mismatch, folder: folder))
+        let intel = try XCTUnwrap(URL(string: "https://github.com/Slipcast-dev/hydra/releases/download/v1.2.0/HYDRA-1.2.0-electron-x64.dmg"))
+        XCTAssertThrowsError(try ToolUpdates.installerName(ToolUpdate(version: "1.2.0", url: intel, sha256: sha)))
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: folder.path), [url.lastPathComponent])
+    }
+
     func testPreferencesDoNotOverwriteLegacy() throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: home) }

@@ -3,12 +3,12 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import {fileURLToPath, pathToFileURL} from 'node:url'
-import {app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, session, shell} from 'electron'
+import {app, autoUpdater, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, session, shell} from 'electron'
 import {formatBytes, formatDuration, formatEta, formatSpeed, shortenPath} from '../lib/format.js'
 import {addToHistory, loadHistory} from '../lib/history.js'
 import {detectPlatform, isHttpsUrl, isProbablyUrl} from '../lib/platforms.js'
 import {loadSettings, saveSettings} from '../lib/settings.js'
-import {checkAndUpdateLibraries} from '../lib/updater.js'
+import {prefetchInstaller, readUpdateConfig, resolvePackagedYtDlp, updatePackagedYtDlp, type UpdateConfig} from './background-updates.js'
 import {
   buildChoices,
   cleanupProbeInfo,
@@ -43,10 +43,13 @@ if (!gotSingleInstanceLock) {
 let mainWindow: BrowserWindow | null = null
 let activeController: AbortController | null = null
 let updateController: AbortController | null = null
-let cachedYtDlp = ''
+let updateConfig: UpdateConfig = {}
+let operationsInFlight = 0
+let appUpdateReady = false
+let appUpdateInstalling = false
+let quitting = false
 let lastFilepath: string | null = null
 let updateInFlight = false
-let pendingRestartVersion: string | null = null
 let startupUpdateTimer: NodeJS.Timeout | null = null
 let periodicUpdateTimer: NodeJS.Timeout | null = null
 let restartTimer: NodeJS.Timeout | null = null
@@ -75,70 +78,48 @@ function clearUpdateTimers() {
   }
 }
 
-function triggerAutoRestart(version?: string) {
-  if (restartTimer) return
-  pendingRestartVersion = null
-  sendToRenderer(IPC_CHANNELS.UPDATE_STATUS, {
-    phase: 'restarting',
-    message: `Библиотеки обновлены${version ? ` (yt-dlp ${version})` : ''} — перезапуск HYDRA…`,
-    version,
-  })
+function flushPendingRestartIfIdle() {
+  if (!appUpdateReady || appUpdateInstalling || quitting || operationsInFlight || updateInFlight || restartTimer) return
   restartTimer = setTimeout(() => {
-    clearUpdateTimers()
-    app.relaunch()
-    app.exit(0)
+    restartTimer = null
+    if (quitting || operationsInFlight || updateInFlight || appUpdateInstalling || !appUpdateReady) return
+    appUpdateInstalling = true
+    try { autoUpdater.quitAndInstall() }
+    catch { appUpdateInstalling = false; appUpdateReady = false }
   }, AUTO_RESTART_DELAY_MS)
 }
 
-function flushPendingRestartIfIdle() {
-  if (!activeController && pendingRestartVersion) {
-    const version = pendingRestartVersion
-    pendingRestartVersion = null
-    triggerAutoRestart(version)
-  }
+function prepareAppUpdates() {
+  if (!app.isPackaged || process.platform !== 'darwin' || process.arch !== 'x64' || !updateConfig.electronFeed) return
+  autoUpdater.on('error', () => { appUpdateReady = false; appUpdateInstalling = false })
+  autoUpdater.on('update-downloaded', () => { appUpdateReady = true; flushPendingRestartIfIdle() })
+  try {
+    autoUpdater.setFeedURL({url: updateConfig.electronFeed, serverType: 'json'})
+    autoUpdater.checkForUpdates()
+  } catch { /* Offline or unsupported builds remain usable. */ }
 }
 
 async function runBackgroundUpdateCheck() {
-  if (updateInFlight || pendingRestartVersion || restartTimer) return
+  if (!app.isPackaged || process.platform !== 'darwin' || (!updateConfig.toolFeed && !updateConfig.installerFeed) || !updateConfig.toolKey ||
+      updateInFlight || appUpdateInstalling || quitting) return
   updateInFlight = true
   const controller = new AbortController()
   updateController = controller
-
-  try {
-    const result = await checkAndUpdateLibraries(
-      event => sendToRenderer(IPC_CHANNELS.UPDATE_STATUS, event),
-      controller.signal,
-    )
-    if (controller.signal.aborted) return
-
-    if (result.updated && result.needsRestart) {
-      if (result.binaryPath) {
-        cachedYtDlp = result.binaryPath
-      } else {
-        cachedYtDlp = ''
-      }
-      if (activeController) {
-        pendingRestartVersion = result.toVersion ?? 'latest'
-        sendToRenderer(IPC_CHANNELS.UPDATE_STATUS, {
-          phase: 'updated',
-          message: 'Библиотеки обновлены — перезапуск после завершения загрузки…',
-          version: result.toVersion ?? undefined,
-        })
-      } else {
-        triggerAutoRestart(result.toVersion ?? undefined)
-      }
-    } else {
-      sendToRenderer(IPC_CHANNELS.UPDATE_STATUS, {phase: 'idle', message: ''})
-    }
-  } catch {
-    // Background update check is best-effort and silent on network/offline errors
-    sendToRenderer(IPC_CHANNELS.UPDATE_STATUS, {phase: 'idle', message: ''})
-  } finally {
-    if (updateController === controller) {
-      updateController = null
-    }
+  try { await Promise.allSettled([updatePackagedYtDlp(updateConfig, process.resourcesPath, app.getPath('userData'), controller.signal),
+                                  prefetchInstaller(updateConfig, VERSION, app.getPath('downloads'), controller.signal)]) }
+  catch { /* A failed signature, download or network operation leaves the old binary intact. */ }
+  finally {
+    if (updateController === controller) updateController = null
     updateInFlight = false
+    flushPendingRestartIfIdle()
   }
+}
+
+function resolveDesktopYtDlp(signal: AbortSignal) {
+  if (app.isPackaged && process.platform === 'darwin') {
+    return resolvePackagedYtDlp(process.resourcesPath, app.getPath('userData'))
+  }
+  return ensureYtDlp(status => sendToRenderer(IPC_CHANNELS.PROBE_STATUS, status), signal)
 }
 
 function readClipboardUrl(): string | null {
@@ -274,6 +255,7 @@ function registerIpcHandlers() {
 
   ipcMain.handle(IPC_CHANNELS.PROBE, async (event, rawUrl: unknown): Promise<ProbeResponse> => {
     assertTrustedSender(event)
+    if (appUpdateInstalling) throw new Error('Обновляется приложение HYDRA.')
     if (typeof rawUrl !== 'string' || !isProbablyUrl(rawUrl.trim())) {
       throw new Error('Вставьте корректную ссылку (http:// или https://).')
     }
@@ -283,13 +265,11 @@ function registerIpcHandlers() {
     clearLastProbe()
     const controller = new AbortController()
     activeController = controller
+    operationsInFlight += 1
 
     try {
       sendToRenderer(IPC_CHANNELS.PROBE_STATUS, 'подготовка…')
-      const ytdlp =
-        cachedYtDlp ||
-        (await ensureYtDlp(status => sendToRenderer(IPC_CHANNELS.PROBE_STATUS, status), controller.signal))
-      cachedYtDlp = ytdlp
+      const ytdlp = await resolveDesktopYtDlp(controller.signal)
 
       if (controller.signal.aborted) {
         throw new Error('Загрузка отменена.')
@@ -319,15 +299,15 @@ function registerIpcHandlers() {
         })),
       }
     } finally {
-      if (activeController === controller) {
-        activeController = null
-        flushPendingRestartIfIdle()
-      }
+      if (activeController === controller) activeController = null
+      operationsInFlight -= 1
+      flushPendingRestartIfIdle()
     }
   })
 
   ipcMain.handle(IPC_CHANNELS.DOWNLOAD, async (event, rawChoiceIndex: unknown): Promise<DownloadResult> => {
     assertTrustedSender(event)
+    if (appUpdateInstalling) throw new Error('Обновляется приложение HYDRA.')
     if (!lastProbe) {
       throw new Error('Сначала проанализируйте ссылку.')
     }
@@ -346,14 +326,14 @@ function registerIpcHandlers() {
     abortActiveTask()
     const controller = new AbortController()
     activeController = controller
+    operationsInFlight += 1
 
     try {
-      const ytdlp =
-        cachedYtDlp ||
-        (await ensureYtDlp(status => sendToRenderer(IPC_CHANNELS.PROBE_STATUS, status), controller.signal))
-      cachedYtDlp = ytdlp
+      const ytdlp = await resolveDesktopYtDlp(controller.signal)
 
-      const ffmpegLocation = await findFfmpeg()
+      const ffmpegLocation = app.isPackaged && process.platform === 'darwin'
+        ? path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', 'ffmpeg-static', 'ffmpeg')
+        : await findFfmpeg()
       const settings = loadSettings()
       const outDir = settings.outDir
       await fs.mkdir(outDir, {recursive: true})
@@ -407,10 +387,9 @@ function registerIpcHandlers() {
         history: formatHistoryEntries(updatedHistory),
       }
     } finally {
-      if (activeController === controller) {
-        activeController = null
-        flushPendingRestartIfIdle()
-      }
+      if (activeController === controller) activeController = null
+      operationsInFlight -= 1
+      flushPendingRestartIfIdle()
     }
   })
 
@@ -460,7 +439,12 @@ if (gotSingleInstanceLock) {
     createWindow()
 
     startupUpdateTimer = setTimeout(() => {
-      void runBackgroundUpdateCheck()
+      void readUpdateConfig(process.resourcesPath).then(config => {
+        if (quitting) return
+        updateConfig = config
+        prepareAppUpdates()
+        void runBackgroundUpdateCheck()
+      })
     }, STARTUP_UPDATE_DELAY_MS)
     periodicUpdateTimer = setInterval(() => {
       void runBackgroundUpdateCheck()
@@ -475,6 +459,7 @@ if (gotSingleInstanceLock) {
 }
 
 app.on('before-quit', () => {
+  quitting = true
   clearUpdateTimers()
   updateController?.abort()
   updateController = null

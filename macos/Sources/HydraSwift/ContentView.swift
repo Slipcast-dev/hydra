@@ -95,7 +95,7 @@ struct ContentView: View {
                 }
                 Button("Скачать") { model.analyze() }
                     .buttonStyle(HydraButton(palette: ui, kind: .primary))
-                    .disabled(model.isBusy || model.updateBanner != nil)
+                    .disabled(model.isBusy || model.appUpdateInstalling)
             }.padding(.leading, 12).padding([.top, .bottom, .trailing], 4)
                 .background(ui.surface, in: RoundedRectangle(cornerRadius: 10))
                 .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(inputFocused ? ui.accent : ui.border, lineWidth: 1) }

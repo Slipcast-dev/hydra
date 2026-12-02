@@ -17,3 +17,5 @@ Icon?
 .build-swift-release/
 .swift-artifacts/
 .swiftpm/
+
+update-assets/
