@@ -4,4 +4,4 @@ name = "HYDRA Swift"
 [[actions]]
 name = "Run"
 icon = "run"
-command = "./script/build_and_run.sh"
+command = "./scripts/build-swift.sh"

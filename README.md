@@ -13,7 +13,7 @@
 
 <br/><br/>
 
-**HYDRA: Electron Intel x64 (macOS 13+), Electron Apple Silicon ARM64 (macOS 15+) и Swift Apple Silicon ARM64 (macOS 15+). Отдельный кроссплатформенный CLI/TUI продолжает работать на TypeScript.**
+**HYDRA: Electron Intel x64 (macOS 13+) и Swift Apple Silicon ARM64 (macOS 15+). Отдельный кроссплатформенный CLI/TUI продолжает работать на TypeScript.**
 
 Вставьте ссылку, выберите разрешение **MP4** или аудиодорожку **MP3** — готово. Без рекламы, всплывающих окон и сторонних веб-сервисов.
 
@@ -31,7 +31,7 @@
   <img src="assets/banners/features-banner.svg" alt="Возможности HYDRA" width="100%" />
 </p>
 
-- **Три сборки для Mac:** Electron Intel x64 (macOS 13+), Electron Apple Silicon ARM64 (macOS 15+) и Swift Apple Silicon ARM64 (macOS 15+). Swift использует нативный интерфейс без Electron и Node.js.
+- **Две сборки для Mac:** Electron Intel x64 (macOS 13+) и Swift Apple Silicon ARM64 (macOS 15+). Swift использует нативный интерфейс без Electron и Node.js.
 - **Поддержка 1 800+ сайтов** — YouTube, YouTube Music, X/Twitter, Instagram, Threads, TikTok, Vimeo, Twitch, Reddit, Facebook и другие площадки на базе `yt-dlp`.
 - **Превью и выбор качества** — отображает обложку, название, автора, длительность, доступные разрешения **MP4** с примерным размером файла, а также извлечение аудио в **MP3** через встроенный `ffmpeg-static`.
 - **Определение буфера обмена** — автоматически находит скопированную ссылку и предлагает вставить её в один клик (или клавишей `Tab` в TUI).
@@ -60,9 +60,9 @@
 
 ## 📦 Установка
 
-[Установка и выбор сборки](docs/INSTALLATION.md) · [Архитектура](docs/ARCHITECTURE.md) · [Swift-проект](HydraSwift/README.md)
+[Установка и выбор сборки](docs/INSTALLATION.md) · [Архитектура](docs/ARCHITECTURE.md) · [Swift-проект](docs/SWIFT.md)
 
-Локальная команда npm run pack:mac пересобирает три DMG и формирует SHA256SUMS.txt в release/. Образы являются локальными и не нотариализованы. CLI из исходников требует Node.js 22+.
+Локальная команда npm run pack:mac пересобирает два DMG и формирует SHA256SUMS.txt в release/. Образы являются локальными и не нотариализованы. CLI из исходников требует Node.js 22+.
 
 ## ⌨️ Консольный режим (CLI / TUI)
 
@@ -129,8 +129,9 @@ hydra [url]
 .github/                   # Шаблоны Issues/PR и GitHub Actions CI
 assets/                    # Иконки, логотипы и баннеры (assets/banners/)
 docs/                      # Подробная документация (INSTALLATION, USAGE, ARCHITECTURE)
-HydraSwift/                # SwiftUI, ядро, тесты, сборка и план переноса
-scripts/                   # Упаковка трёх версий macOS и контрольные суммы
+Package.swift              # Корневой манифест SwiftPM
+macos/                     # Нативное приложение, ядро, ресурсы и тесты
+scripts/                   # Упаковка двух версий macOS и контрольные суммы
 src/
 ├── desktop/               # Десктопное приложение Electron
 │   ├── main.ts            # Главный процесс, окно, IPC, single-instance и таймеры автообновления
@@ -168,8 +169,7 @@ src/
 | `npm run dev` | Пересборка в режиме наблюдения (`tsup --watch`) |
 | `npm run start` | Запуск собранного Electron-приложения (`electron .`) |
 | `npm run desktop` | Сборка и запуск Electron-приложения |
-| npm run pack:mac | Собрать три локальных DMG и SHA256SUMS.txt в release/ |
-| `npm run pack:dir` | Сборка только распакованного `release/mac-arm64/HYDRA.app` |
+| npm run pack:mac | Собрать два локальных DMG и SHA256SUMS.txt в release/ |
 | `npm run cli` | Запуск собранного CLI (`node dist/cli.js`) |
 | `npm test` | Запуск модульных тестов (`tsx --test src/**/*.test.ts`) |
 | `npm run typecheck` | Проверка типов TypeScript (`tsc --noEmit`) |
@@ -179,7 +179,7 @@ src/
 
 ## 📚 Документация
 
-- [docs/INSTALLATION.md](docs/INSTALLATION.md) — выбор одного из трёх DMG, сборка и CLI.
+- [docs/INSTALLATION.md](docs/INSTALLATION.md) — выбор одного из двух DMG, сборка и CLI.
 - [docs/USAGE.md](docs/USAGE.md) — подробное руководство по Desktop и CLI/TUI, горячие клавиши и устранение неполадок.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — архитектура, контракты IPC, безопасность Electron, SHA-256 проверка и конвейер сборки `arm64`.
 - [CHANGELOG.md](CHANGELOG.md) — история изменений релизов.

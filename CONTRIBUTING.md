@@ -30,7 +30,7 @@ npm run desktop   # запуск Electron-приложения
 npm run cli       # запуск TUI-версии в терминале
 ```
 
-Для Swift запускайте swift test --package-path HydraSwift. Полная локальная матрица: npm run pack:mac на Mac с Apple Silicon.
+Для Swift запускайте swift test --scratch-path .build-swift. Полная локальная матрица: npm run pack:mac на Mac с Apple Silicon.
 
 ## Стандарты кода
 

@@ -1,6 +1,6 @@
 # Архитектура проекта HYDRA
 
-Репозиторий содержит Electron Desktop и Ink CLI/TUI на TypeScript, а также самостоятельное приложение SwiftUI в HydraSwift/. Матрица Mac: Electron Intel x64 (macOS 13+), Electron Apple Silicon ARM64 (macOS 15+) и Swift Apple Silicon ARM64 (macOS 15+).
+Репозиторий содержит Electron Desktop и Ink CLI/TUI на TypeScript, а также самостоятельное приложение SwiftUI в macos/. Матрица Mac: Electron Intel x64 (macOS 13+) и Swift Apple Silicon ARM64 (macOS 15+).
 
 ---
 
@@ -110,6 +110,6 @@ src/
 
 ## Сборка и упаковка macOS
 
-npm run pack:mac собирает Electron Intel и Electron ARM из общего десктопного исходника, затем Swift ARM из HydraSwift/. Совместимость проверяется по архитектуре и минимальной macOS приложения, Electron Framework и FFmpeg. Инструменты выбираются по SHA-256; новый набор заменяет предыдущий после проверки DMG. Состав релиза: три образа и SHA256SUMS.txt.
+npm run pack:mac собирает Electron Intel из TypeScript и Swift ARM из macos/. Корневой Package.swift объявляет нативные цели и тесты. Совместимость проверяется по архитектуре и минимальной macOS приложения, Electron Framework и FFmpeg. Инструменты выбираются по SHA-256; новый набор заменяет предыдущий после проверки DMG. Состав релиза: два образа и SHA256SUMS.txt.
 
 Swift управляет yt-dlp и ffmpeg отдельными процессами. Настройки и история хранятся в Library/Application Support/HYDRA Swift; импорт Electron не пишет в данные CLI/TUI. Подписанный канал обновления Swift конфигурируется отдельно и по умолчанию отключён.

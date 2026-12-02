@@ -8,7 +8,7 @@ final class RealMediaTests: XCTestCase {
         guard let source = env["HYDRA_SMOKE_SOURCE"], let url = Downloader.validURL(source),
               url.host == "127.0.0.1",
               let yt = env["HYDRA_SMOKE_YTDLP"], let ff = env["HYDRA_SMOKE_FFMPEG"] else {
-            throw XCTSkip("Run script/smoke_media.sh to enable the local media test.")
+            throw XCTSkip("Run scripts/smoke-swift-media.sh to enable the local media test.")
         }
         let out = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: out) }

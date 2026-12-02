@@ -1,7 +1,7 @@
 {
   "name": "hydra",
   "version": "1.1.0",
-  "description": "HYDRA — три сборки macOS (Electron Intel, Electron ARM и Swift ARM) и кроссплатформенный CLI/TUI для скачивания видео и аудио.",
+  "description": "HYDRA — два установщика macOS (Electron Intel и Swift ARM) и кроссплатформенный CLI/TUI.",
   "homepage": "https://github.com/Slipcast-dev/hydra#readme",
   "repository": {
     "type": "git",
@@ -30,7 +30,6 @@
     "dev": "tsup --watch",
     "start": "electron .",
     "desktop": "npm run build && electron .",
-    "pack:dir": "npm run build && electron-builder --mac dir --arm64",
     "pack:mac": "npm run build && node scripts/pack-mac.mjs",
     "cli": "node dist/cli.js",
     "test": "tsx --test src/**/*.test.ts",
@@ -54,13 +53,13 @@
     "mac": {
       "category": "public.app-category.utilities",
       "icon": "assets/icon.icns",
-      "minimumSystemVersion": "15.0",
+      "minimumSystemVersion": "13.0",
       "artifactName": "${productName}-${version}-${arch}.${ext}",
       "target": [
         {
           "target": "dmg",
           "arch": [
-            "arm64"
+            "x64"
           ]
         }
       ],

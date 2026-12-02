@@ -13,3 +13,7 @@ Icon?
 .claude/
 
 .hydra-pack-*/
+.build-swift/
+.build-swift-release/
+.swift-artifacts/
+.swiftpm/

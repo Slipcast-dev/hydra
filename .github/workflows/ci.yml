@@ -42,4 +42,4 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - run: swift test --package-path HydraSwift
+      - run: swift test --scratch-path .build-swift

@@ -11,9 +11,8 @@ function output(bin, args) {
 
 exports.default = async function afterPack(context) {
   if (context.electronPlatformName !== 'darwin') return
-  const mode = context.arch === Arch.x64 ? {slice: 'x86_64', os: '13.0'}
-    : context.arch === Arch.arm64 ? {slice: 'arm64', os: '15.0'} : null
-  if (!mode) throw new Error('Unsupported HYDRA macOS architecture')
+  if (context.arch !== Arch.x64) throw new Error('The Electron installer targets Intel x64 only')
+  const mode = {slice: 'x86_64', os: '13.0'}
   const product = context.packager.appInfo.productFilename
   const app = path.join(context.appOutDir, product + '.app')
   const contents = path.join(app, 'Contents')

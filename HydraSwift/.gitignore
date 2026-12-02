@@ -1,5 +1,0 @@
-.build/
-.build-*/
-.swiftpm/
-artifacts/
-.DS_Store

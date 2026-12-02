@@ -17,10 +17,8 @@ const release = path.resolve('release')
 const work = fs.mkdtempSync(path.join(root, '.hydra-pack-'))
 const prepared = path.join(work, 'release')
 fs.mkdirSync(prepared)
-const choices = [
-  {arch: 'x64', slice: 'x86_64', min: '13.0', builder: Arch.x64},
-  {arch: 'arm64', slice: 'arm64', min: '15.0', builder: Arch.arm64},
-]
+const intel = {arch: 'x64', slice: 'x86_64', min: '13.0', builder: Arch.x64}
+const appleSilicon = {arch: 'arm64', slice: 'arm64'}
 
 function run(tool, args, options = {}) {
   return execFileSync(tool, args, {stdio: 'inherit', ...options})
@@ -54,12 +52,12 @@ async function ffmpegFor(entry) {
   return binary
 }
 function ytdlpForSwift() {
-  const candidate = process.env.HYDRA_YTDLP_BINARY ?? path.resolve('HydraSwift/.build/tool-smoke/yt-dlp')
-  const out = fs.existsSync(candidate) ? candidate : path.join(work, 'yt-dlp')
-  if (out !== candidate) fetchAsset(toolConfig.ytDlp.url, out)
+  const candidate = process.env.HYDRA_YTDLP_BINARY
+  const out = candidate ? path.resolve(candidate) : path.join(work, 'yt-dlp')
+  if (!candidate) fetchAsset(toolConfig.ytDlp.url, out)
   if (digest(out) !== toolConfig.ytDlp.sha256) throw new Error('Unexpected yt-dlp SHA-256')
   run('/usr/bin/lipo', ['-verify_arch', 'arm64', out])
-  if (out !== candidate) fs.chmodSync(out, 0o755)
+  if (!candidate) fs.chmodSync(out, 0o755)
   return out
 }
 
@@ -98,18 +96,19 @@ try {
     const unexpected = fs.readdirSync(release).filter(name => !knownGenerated(name))
     if (unexpected.length) throw new Error('Refusing to replace non-build files in release/: ' + unexpected.join(', '))
   }
-  const tools = {}
-  for (const entry of choices) tools[entry.arch] = await ffmpegFor(entry)
+  const intelFFmpeg = await ffmpegFor(intel)
+  const armFFmpeg = await ffmpegFor(appleSilicon)
   const yt = ytdlpForSwift()
-  for (const entry of choices) outputs.push(await packageElectron(entry, tools[entry.arch]))
+  outputs.push(await packageElectron(intel, intelFFmpeg))
 
-  run('/bin/bash', ['script/build_and_run.sh', '--dmg'], {
-    cwd: path.join(root, 'HydraSwift'),
-    env: {...process.env, HYDRA_YTDLP_BINARY: yt, HYDRA_FFMPEG_BINARY: tools.arm64,
+  const swiftWork = path.join(work, 'swift-artifacts')
+  run('/bin/bash', ['scripts/build-swift.sh', '--dmg'], {
+    cwd: root,
+    env: {...process.env, HYDRA_SWIFT_ARTIFACTS: swiftWork, HYDRA_YTDLP_BINARY: yt, HYDRA_FFMPEG_BINARY: armFFmpeg,
           HYDRA_TOOL_NOTICES: path.join(root, 'scripts', 'LOCAL-TOOL-NOTICES.txt')},
   })
   const swift = path.join(prepared, 'HYDRA-' + pkg.version + '-swift-arm64.dmg')
-  fs.copyFileSync(path.resolve('HydraSwift/artifacts/HYDRA-Swift-arm64.dmg'), swift)
+  fs.copyFileSync(path.join(swiftWork, 'HYDRA-Swift-arm64.dmg'), swift)
   run('/usr/bin/hdiutil', ['verify', swift])
   outputs.push(swift)
   fs.writeFileSync(path.join(prepared, 'SHA256SUMS.txt'), outputs.map(file =>

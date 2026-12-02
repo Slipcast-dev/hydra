@@ -1,11 +1,10 @@
 # Установка HYDRA
 
-## Три локальные сборки macOS
+## Две локальные сборки macOS
 
 | Сборка | Минимальная система | Образ |
 | --- | --- | --- |
 | Electron Intel (x64) | macOS 13 Ventura | `HYDRA-1.1.0-electron-x64.dmg` |
-| Electron Apple Silicon (ARM64) | macOS 15 Sequoia | `HYDRA-1.1.0-electron-arm64.dmg` |
 | Swift Apple Silicon (ARM64) | macOS 15 Sequoia | `HYDRA-1.1.0-swift-arm64.dmg` |
 
 Выберите один образ по чипу и версии macOS, откройте его и скопируйте HYDRA в «Программы». Если там уже есть HYDRA, не заменяйте её до проверки новой версии. Локальные образы не опубликованы и не нотариализованы Apple. Проверьте сумму файла и источник:
@@ -25,11 +24,11 @@ shasum -a 256 -c SHA256SUMS.txt
 npm ci
 npm test
 npm run typecheck
-swift test --package-path HydraSwift
+swift test --scratch-path .build-swift
 npm run pack:mac
 ```
 
-Последняя команда готовит три DMG и `SHA256SUMS.txt` в `release/`. Предыдущие образы заменяются только после проверки трёх новых. Маркировка macOS 13+ проверяется по метаданным и бинарникам Intel; фактический запуск на Mac с Ventura нужно проверять отдельно.
+Последняя команда готовит два DMG и `SHA256SUMS.txt` в `release/`. Предыдущие образы заменяются только после проверки двух новых. Маркировка macOS 13+ проверяется по метаданным и бинарникам Intel; фактический запуск на Mac с Ventura нужно проверять отдельно. Отдельный Electron ARM64 больше не собирается; для Apple Silicon используйте Swift.
 
 ## Терминальная версия
 

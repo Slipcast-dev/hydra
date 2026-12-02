@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-tools="$PWD/artifacts/HYDRA Swift.app/Contents/Resources/Tools"
+tools="$PWD/.swift-artifacts/HYDRA Swift.app/Contents/Resources/Tools"
 yt="$tools/yt-dlp"
 ff="$tools/ffmpeg"
 [[ -x "$yt" && -x "$ff" ]] || { echo "Build HYDRA Swift with bundled tools first." >&2; exit 66; }
@@ -24,4 +24,4 @@ pid=$!
 for _ in {1..100}; do [[ -s "$tmp/port" ]] && break; sleep .1; done
 read -r port <"$tmp/port"
 HYDRA_SMOKE_SOURCE="http://127.0.0.1:$port/sample.mp4" \
-HYDRA_SMOKE_YTDLP="$yt" HYDRA_SMOKE_FFMPEG="$ff" swift test --scratch-path .build --filter RealMediaTests
+HYDRA_SMOKE_YTDLP="$yt" HYDRA_SMOKE_FFMPEG="$ff" swift test --scratch-path .build-swift --filter RealMediaTests
