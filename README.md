@@ -12,12 +12,16 @@
 
 HYDRA загружает видео в MP4 и аудио в MP3. Вставьте ссылку, выберите качество и папку сохранения. Отдельный CLI/TUI доступен для macOS, Windows и Linux.
 
-| Ваш Mac | Минимальная macOS | Установщик |
-| --- | --- | --- |
-| Intel (x64) | macOS 13 Ventura | [Скачать Intel DMG](https://github.com/Slipcast-dev/hydra/releases/download/v1.0.0-desktop/HYDRA-1.0.0-electron-x64.dmg) |
-| Apple Silicon (ARM64, M‑серия) | macOS 15 Sequoia | [Скачать Apple Silicon DMG](https://github.com/Slipcast-dev/hydra/releases/download/v1.0.0-desktop/HYDRA-1.0.0-swift-arm64.dmg) |
+## HYDRA 1.0 для macOS
 
-[Последний релиз](https://github.com/Slipcast-dev/hydra/releases/latest) · [SHA-256](https://github.com/Slipcast-dev/hydra/releases/download/v1.0.0-desktop/SHA256SUMS.txt) · [Установка](docs/INSTALLATION.md) · [Обновления](docs/UPDATES.md)
+| Ваш Mac | Версия | Минимальная macOS | Установщик |
+| --- | --- | --- | --- |
+| Intel (x64) | 1.0 | macOS 13 Ventura | [Скачать Intel DMG](https://github.com/Slipcast-dev/hydra/releases/download/v1.0.0-desktop/HYDRA-1.0.0-electron-x64.dmg) |
+| Apple Silicon (ARM64, M‑серия) | 1.0 | macOS 15 Sequoia | [Скачать Apple Silicon DMG](https://github.com/Slipcast-dev/hydra/releases/download/v1.0.0-desktop/HYDRA-1.0.0-swift-arm64.dmg) |
+
+На локальном компьютере оба DMG и `SHA256SUMS.txt` лежат в `release/`. Прямые ссылки на 1.0 заработают после публикации.
+
+[Опубликованные релизы](https://github.com/Slipcast-dev/hydra/releases/latest) · [SHA-256](https://github.com/Slipcast-dev/hydra/releases/download/v1.0.0-desktop/SHA256SUMS.txt) · [Установка](docs/INSTALLATION.md) · [Обновления](docs/UPDATES.md)
 
 ## ✨ Возможности
 

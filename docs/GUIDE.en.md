@@ -1,10 +1,10 @@
-# HYDRA guide
+# HYDRA 1.0 guide
 
 [English home](../README.en.md) · [Русский](../README.md)
 
 ## Installation
 
-Choose Intel x64 for a Mac with an Intel processor and macOS 13 or later. Choose Apple Silicon ARM64 for an M-series Mac with macOS 15 or later. Check the processor in **Apple menu → About This Mac**. Get the DMG and checksums from the [latest release](https://github.com/Slipcast-dev/hydra/releases/latest).
+Choose Intel x64 for a Mac with an Intel processor and macOS 13 or later. Choose Apple Silicon ARM64 for an M-series Mac with macOS 15 or later. Check the processor in **Apple menu → About This Mac**. For a local install, use the DMG and checksums in `release/`; the 1.0 download links are in the [English README](../README.en.md).
 
 Compare the SHA-256 printed by `shasum -a 256 PATH_TO_DMG` with the matching entry in the release checksums. Open the verified DMG and copy HYDRA to Applications. The images are not notarized by Apple; do not disable system protections.
 

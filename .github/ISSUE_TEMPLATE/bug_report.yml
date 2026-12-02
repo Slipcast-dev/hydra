@@ -21,8 +21,8 @@ body:
     id: version
     attributes:
       label: Версия HYDRA
-      description: Например, v1.0.0 или хеш коммита
-      placeholder: "1.0.0"
+      description: Например, 1.0 (номер сборки или хеш коммита)
+      placeholder: "1.0"
     validations:
       required: true
   - type: input
