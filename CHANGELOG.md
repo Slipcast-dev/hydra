@@ -1,5 +1,11 @@
 # История изменений
 
+## Невыпущено
+
+- Добавлено нативное приложение SwiftUI для Apple Silicon; терминальная версия сохранена.
+- Локальная матрица macOS: Electron Intel 13+, Electron ARM 15+ и Swift ARM 15+.
+- Упаковщик проверяет входные файлы и сохраняет три образа с SHA-256.
+
 Все заметные изменения в проекте HYDRA фиксируются в этом файле.
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), нумерация версий соответствует [Semantic Versioning](https://semver.org/lang/ru/).
 

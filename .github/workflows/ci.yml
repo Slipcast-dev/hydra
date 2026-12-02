@@ -36,3 +36,10 @@ jobs:
 
       - name: Build CLI and Electron app
         run: npm run build
+
+  swift:
+    name: Swift core and desktop build
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test --package-path HydraSwift

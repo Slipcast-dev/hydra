@@ -1,7 +1,7 @@
 {
   "name": "hydra",
   "version": "1.1.0",
-  "description": "HYDRA — нативное приложение для macOS 15+ (Apple Silicon M1–M5) и консольный загрузчик (CLI/TUI) для скачивания видео и аудио с YouTube, X, Instagram, Threads, TikTok и 1800+ сайтов.",
+  "description": "HYDRA — три сборки macOS (Electron Intel, Electron ARM и Swift ARM) и кроссплатформенный CLI/TUI для скачивания видео и аудио.",
   "homepage": "https://github.com/Slipcast-dev/hydra#readme",
   "repository": {
     "type": "git",
@@ -20,7 +20,7 @@
     "dist"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "clean": "node -e \"import('node:fs').then(f=>f.rmSync('dist',{recursive:true,force:true}))\"",
@@ -50,7 +50,6 @@
     "asarUnpack": [
       "**/node_modules/ffmpeg-static/**"
     ],
-    "beforePack": "./scripts/before-pack.cjs",
     "afterPack": "./scripts/after-pack.cjs",
     "mac": {
       "category": "public.app-category.utilities",

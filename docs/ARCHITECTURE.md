@@ -1,6 +1,6 @@
 # Архитектура проекта HYDRA
 
-HYDRA спроектирована как монолитный TypeScript-пакет с двумя точками входа (**Electron Desktop** и **Ink CLI/TUI**) поверх единого общего ядра в `src/lib/`. Десктопный установщик macOS ориентирован на **macOS 15.0+** и **Apple Silicon (`arm64`: M1 / M2 / M3 / M4 / M5)**.
+Репозиторий содержит Electron Desktop и Ink CLI/TUI на TypeScript, а также самостоятельное приложение SwiftUI в HydraSwift/. Матрица Mac: Electron Intel x64 (macOS 13+), Electron Apple Silicon ARM64 (macOS 15+) и Swift Apple Silicon ARM64 (macOS 15+).
 
 ---
 
@@ -108,15 +108,8 @@ src/
 
 ---
 
-## Сборка и упаковка (macOS 15+ Apple Silicon)
+## Сборка и упаковка macOS
 
-- **Сборка (`tsup.config.ts`)**: `target: 'node20'`, `treeshake: true`:
-  - `dist/cli.js` (ESM + shebang `#!/usr/bin/env node`)
-  - `dist/desktop/main.js` (ESM, `electron` и `ffmpeg-static` как external, копирует `src/desktop/renderer/` в `dist/desktop/renderer/`)
-  - `dist/desktop/preload.cjs` (CJS для Electron preload)
-- **Упаковка (`npm run pack:mac`)**:
-  - `scripts/before-pack.cjs` — запрещает не-`arm64` сборки на macOS, проверяет и при необходимости заменяет `ffmpeg-static` на чистый `darwin-arm64` бинарник, удаляет лишние README/примеры.
-  - `electron-builder` собирает `HYDRA.app` с `LSMinimumSystemVersion = 15.0` и упаковывает в `ULFO` (LZFSE) образ `release/HYDRA-1.1.0-arm64.dmg`.
-  - `scripts/after-pack.cjs` — проверяет `LSMinimumSystemVersion = 15.0`, чистую архитектуру `arm64` у `HYDRA` и `ffmpeg`, накладывает ad-hoc подпись (`codesign --force --deep --sign -`) и проверяет её (`codesign --verify --deep --strict`).
-  - `scripts/pack-mac.mjs` — генерирует `release/SHA256SUMS.txt` и удаляет все промежуточные каталоги и файлы (`release/mac-arm64/`, `.blockmap`, `builder-*.yaml`).
-- **Тесты (`npm test`)**: `tsx --test src/**/*.test.ts` проверяет парсер CLI-аргументов, палитры тем, приватные права и сохранение настроек, хит-тестинг панелей TUI, валидацию URL/платформ, сравнение версий и разбор `SHA2-256SUMS`.
+npm run pack:mac собирает Electron Intel и Electron ARM из общего десктопного исходника, затем Swift ARM из HydraSwift/. Совместимость проверяется по архитектуре и минимальной macOS приложения, Electron Framework и FFmpeg. Инструменты выбираются по SHA-256; новый набор заменяет предыдущий после проверки DMG. Состав релиза: три образа и SHA256SUMS.txt.
+
+Swift управляет yt-dlp и ffmpeg отдельными процессами. Настройки и история хранятся в Library/Application Support/HYDRA Swift; импорт Electron не пишет в данные CLI/TUI. Подписанный канал обновления Swift конфигурируется отдельно и по умолчанию отключён.

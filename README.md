@@ -7,13 +7,13 @@
 <a href="https://github.com/Slipcast-dev/hydra/releases/latest"><img src="https://img.shields.io/github/v/release/Slipcast-dev/hydra?color=22d3ee&style=for-the-badge&label=Release" alt="Latest Release" /></a>
 <a href="https://github.com/Slipcast-dev/hydra/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Slipcast-dev/hydra/ci.yml?branch=main&label=CI&style=for-the-badge" alt="CI Status" /></a>
 <a href="LICENSE"><img src="https://img.shields.io/github/license/Slipcast-dev/hydra?color=0ea5e9&style=for-the-badge" alt="MIT License" /></a>
-<img src="https://img.shields.io/badge/macOS_15%2B-Apple_Silicon_M1--M5-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 15+ Apple Silicon M1–M5" />
-<img src="https://img.shields.io/badge/Node.js-20%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js 20+" />
+<img src="https://img.shields.io/badge/macOS-Intel%2013%2B%20%7C%20ARM%2015%2B-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS Intel 13+ / ARM 15+" />
+<img src="https://img.shields.io/badge/Node.js-22%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js 22+" />
 <img src="https://img.shields.io/badge/Electron-35-47848F?style=for-the-badge&logo=electron&logoColor=white" alt="Electron 35" />
 
 <br/><br/>
 
-**Компактное нативное десктопное приложение для macOS 15+ (Apple Silicon M1 / M2 / M3 / M4 / M5) и кроссплатформенный консольный загрузчик (CLI/TUI) для скачивания видео и аудио с YouTube, X/Twitter, Instagram, Threads, TikTok, Vimeo и ещё 1 800+ сайтов.**
+**HYDRA: Electron Intel x64 (macOS 13+), Electron Apple Silicon ARM64 (macOS 15+) и Swift Apple Silicon ARM64 (macOS 15+). Отдельный кроссплатформенный CLI/TUI продолжает работать на TypeScript.**
 
 Вставьте ссылку, выберите разрешение **MP4** или аудиодорожку **MP3** — готово. Без рекламы, всплывающих окон и сторонних веб-сервисов.
 
@@ -31,7 +31,7 @@
   <img src="assets/banners/features-banner.svg" alt="Возможности HYDRA" width="100%" />
 </p>
 
-- **Нативное приложение под Apple Silicon (M1 / M2 / M3 / M4 / M5)** — компактное окно (`540×640`) для **macOS 15.0+ (Sequoia и новее)** без Rosetta 2, с нативным `arm64` `ffmpeg-static` и сжатием установщика `ULFO` (LZFSE).
+- **Три сборки для Mac:** Electron Intel x64 (macOS 13+), Electron Apple Silicon ARM64 (macOS 15+) и Swift Apple Silicon ARM64 (macOS 15+). Swift использует нативный интерфейс без Electron и Node.js.
 - **Поддержка 1 800+ сайтов** — YouTube, YouTube Music, X/Twitter, Instagram, Threads, TikTok, Vimeo, Twitch, Reddit, Facebook и другие площадки на базе `yt-dlp`.
 - **Превью и выбор качества** — отображает обложку, название, автора, длительность, доступные разрешения **MP4** с примерным размером файла, а также извлечение аудио в **MP3** через встроенный `ffmpeg-static`.
 - **Определение буфера обмена** — автоматически находит скопированную ссылку и предлагает вставить её в один клик (или клавишей `Tab` в TUI).
@@ -60,55 +60,9 @@
 
 ## 📦 Установка
 
-<p align="center">
-  <img src="assets/banners/install-banner.svg" alt="Способы установки HYDRA" width="100%" />
-</p>
+[Установка и выбор сборки](docs/INSTALLATION.md) · [Архитектура](docs/ARCHITECTURE.md) · [Swift-проект](HydraSwift/README.md)
 
-### Требования
-
-- **Готовый установщик macOS (`.dmg`)**: **macOS 15.0+ (Sequoia и новее)** на чипах **Apple Silicon (M1 / M2 / M3 / M4 / M5)**. Node.js и Python не требуются.
-- **Запуск из исходников или CLI**: **Node.js 20+**.
-- **`yt-dlp` и `ffmpeg` настраиваются автоматически**:
-  - при первом запуске `HYDRA` сначала проверяет управляемый бинарник `~/.hydra/bin/yt-dlp`, затем системный (`PATH`, `/opt/homebrew/bin`, `/usr/local/bin`), а при отсутствии скачивает standalone-бинарник с проверкой `SHA2-256SUMS` в `~/.hydra/bin`;
-  - `ffmpeg` ищется в системе (`PATH`, `/opt/homebrew/bin`, `/usr/local/bin`), а при отсутствии используется встроенный нативный `arm64` `ffmpeg-static`.
-
-### Вариант 1: Готовый установщик для macOS 15+ (Apple Silicon M1–M5)
-
-1. Перейдите на страницу [GitHub Releases](https://github.com/Slipcast-dev/hydra/releases/latest) и скачайте:
-   - **`HYDRA-1.1.0-arm64.dmg`** — нативная `arm64`-сборка для чипов Apple M1 / M2 / M3 / M4 / M5 (macOS 15.0+, сжатие Apple LZFSE / `ULFO`).
-2. *(Рекомендуется)* Скачайте `SHA256SUMS.txt` и проверьте контрольную сумму образа:
-   ```sh
-   shasum -a 256 -c SHA256SUMS.txt
-   ```
-3. Откройте `.dmg` и перетащите **HYDRA.app** в **Applications**.
-
-> **Первый запуск на macOS:** сборка подписана локальной ad-hoc подписью без платного сертификата Apple Developer, поэтому при первом запуске откройте приложение через **Правый клик → Открыть** (или выполните `xattr -dr com.apple.quarantine /Applications/HYDRA.app`). Подробнее — в [docs/INSTALLATION.md](docs/INSTALLATION.md).
-
-### Вариант 2: Запуск из исходников (macOS / Windows / Linux)
-
-```sh
-git clone https://github.com/Slipcast-dev/hydra.git
-cd hydra
-npm ci
-npm run build
-```
-
-Запуск десктопного приложения:
-
-```sh
-npm run desktop
-# или после сборки:
-npm start
-```
-
-Сборка нативного `.dmg` для macOS 15+ (Apple Silicon `arm64`):
-
-```sh
-npm run pack:mac  # собирает release/HYDRA-1.1.0-arm64.dmg + release/SHA256SUMS.txt и очищает промежуточные файлы
-npm run pack:dir  # собирает только распакованное release/mac-arm64/HYDRA.app
-```
-
----
+Локальная команда npm run pack:mac пересобирает три DMG и формирует SHA256SUMS.txt в release/. Образы являются локальными и не нотариализованы. CLI из исходников требует Node.js 22+.
 
 ## ⌨️ Консольный режим (CLI / TUI)
 
@@ -175,7 +129,8 @@ hydra [url]
 .github/                   # Шаблоны Issues/PR и GitHub Actions CI
 assets/                    # Иконки, логотипы и баннеры (assets/banners/)
 docs/                      # Подробная документация (INSTALLATION, USAGE, ARCHITECTURE)
-scripts/                   # Хуки и сборка macOS 15+ arm64 (before-pack.cjs, after-pack.cjs, pack-mac.mjs)
+HydraSwift/                # SwiftUI, ядро, тесты, сборка и план переноса
+scripts/                   # Упаковка трёх версий macOS и контрольные суммы
 src/
 ├── desktop/               # Десктопное приложение Electron
 │   ├── main.ts            # Главный процесс, окно, IPC, single-instance и таймеры автообновления
@@ -213,7 +168,7 @@ src/
 | `npm run dev` | Пересборка в режиме наблюдения (`tsup --watch`) |
 | `npm run start` | Запуск собранного Electron-приложения (`electron .`) |
 | `npm run desktop` | Сборка и запуск Electron-приложения |
-| `npm run pack:mac` | Сборка нативного `release/HYDRA-1.1.0-arm64.dmg` (macOS 15+, M1–M5, `ULFO`) и `SHA256SUMS.txt` с очисткой временных файлов |
+| npm run pack:mac | Собрать три локальных DMG и SHA256SUMS.txt в release/ |
 | `npm run pack:dir` | Сборка только распакованного `release/mac-arm64/HYDRA.app` |
 | `npm run cli` | Запуск собранного CLI (`node dist/cli.js`) |
 | `npm test` | Запуск модульных тестов (`tsx --test src/**/*.test.ts`) |
@@ -224,7 +179,7 @@ src/
 
 ## 📚 Документация
 
-- [docs/INSTALLATION.md](docs/INSTALLATION.md) — установка `.dmg` на macOS 15+ (Apple Silicon M1–M5), обход Gatekeeper, сборка из исходников, глобальный CLI и удаление.
+- [docs/INSTALLATION.md](docs/INSTALLATION.md) — выбор одного из трёх DMG, сборка и CLI.
 - [docs/USAGE.md](docs/USAGE.md) — подробное руководство по Desktop и CLI/TUI, горячие клавиши и устранение неполадок.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — архитектура, контракты IPC, безопасность Electron, SHA-256 проверка и конвейер сборки `arm64`.
 - [CHANGELOG.md](CHANGELOG.md) — история изменений релизов.
