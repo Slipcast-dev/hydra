@@ -93,6 +93,35 @@ final class HydraCoreTests: XCTestCase {
         XCTAssertThrowsError(try ToolUpdates.verify(envelope(payload + Data([32])), key: key, expectedHost: "updates.example"))
     }
 
+    func testDownloadProgressFromStderrWithoutKnownSize() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? fm.removeItem(at: root) }
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        let fixture = root.appendingPathComponent("fixture")
+        let content = """
+        #!/bin/bash
+        set -eu
+        out=''
+        while [[ $# -gt 0 ]]; do
+            if [[ $1 == -o ]]; then out="$(dirname "$2")"; shift 2; else shift; fi
+        done
+        printf 'HYDRA|1024|NA|NA|512|NA\n' >&2
+        printf '%s' 'fixture' > "$out/Fixture.mp4"
+        printf 'HYDRA_FILE|%s\n' "$out/Fixture.mp4"
+        """
+        try Data(content.utf8).write(to: fixture)
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: fixture.path)
+        let url = try XCTUnwrap(Downloader.validURL("https://example.net/video"))
+        let downloader = Downloader(ytDlp: fixture, ffmpeg: URL(fileURLWithPath: "/usr/bin/true"))
+        let seen = ProgressSamples()
+        _ = try await downloader.download(url, choice: Choice(id: "test", label: "test", arguments: []), destination: root) { event in
+            if case .progress(let bytes, let total, _, _) = event { seen.add(bytes: bytes, total: total) }
+        }
+        XCTAssertEqual(seen.snapshot().first?.0, 1024)
+        XCTAssertNil(seen.snapshot().first?.1)
+    }
+
     func testOfflineProbeDownloadAndResultCollision() async throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -173,4 +202,12 @@ final class HydraCoreTests: XCTestCase {
         XCTAssertEqual(Preferences.load(home: home).themeMode, .light)
         XCTAssertEqual(try Data(contentsOf: file), original)
     }
+}
+
+
+final class ProgressSamples: @unchecked Sendable {
+    private let lock = NSLock()
+    private var entries: [(Double, Double?)] = []
+    func add(bytes: Double, total: Double?) { lock.lock(); defer { lock.unlock() }; entries.append((bytes, total)) }
+    func snapshot() -> [(Double, Double?)] { lock.lock(); defer { lock.unlock() }; return entries }
 }

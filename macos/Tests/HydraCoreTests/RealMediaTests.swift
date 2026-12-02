@@ -17,7 +17,11 @@ final class RealMediaTests: XCTestCase {
         let formats = Downloader.choices(for: info.video)
         for ext in ["mp4", "mp3"] {
             let choice = try XCTUnwrap(ext == "mp3" ? formats.last : formats.first)
-            let file = try await downloader.download(url, analysis: info, choice: choice, destination: out) { _ in }
+            let samples = ProgressSamples()
+            let file = try await downloader.download(url, analysis: info, choice: choice, destination: out) { event in
+                if case .progress(let bytes, let total, _, _) = event { samples.add(bytes: bytes, total: total) }
+            }
+            XCTAssertTrue(samples.snapshot().contains { $0.0 > 0 }, "No byte progress received for \(ext)")
             XCTAssertEqual(file.pathExtension, ext)
             let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
             XCTAssertGreaterThan(size, 100)

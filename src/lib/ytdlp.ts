@@ -422,6 +422,7 @@ export async function download(
     infoJsonPath?: string
     choice: DownloadChoice
     outDir: string
+    reportStderrProgress?: boolean
   },
   handlers: DownloadHandlers,
   signal?: AbortSignal,
@@ -459,10 +460,12 @@ export async function download(
     let totalParts = 1
     let lastDownloaded = 0
     let buffer = ''
+    let stderrBuffer = ''
+    let discardStderrLine = false
     // every file yt-dlp writes this run, so a cancel can clean up after itself
     const destinations: string[] = []
 
-    const processLine = (rawLine: string) => {
+    const processLine = (rawLine: string, isStderr = false) => {
       const line = rawLine.trim()
       if (!line) return
       if (line.startsWith(PROGRESS_PREFIX)) {
@@ -489,7 +492,7 @@ export async function download(
         handlers.onProcessing()
       } else if (line.startsWith('[download] Destination: ')) {
         destinations.push(line.slice('[download] Destination: '.length))
-      } else if (path.isAbsolute(line)) {
+      } else if (!isStderr && path.isAbsolute(line)) {
         filepath = line
       }
     }
@@ -507,6 +510,17 @@ export async function download(
     })
     child.stderr.on('data', (chunk: string) => {
       stderr = (stderr + chunk).slice(-MAX_STDERR_CHARS)
+      if (!opts.reportStderrProgress) return
+      const lines = (stderrBuffer + chunk).split('\n')
+      stderrBuffer = lines.pop() ?? ''
+      for (const line of lines) {
+        if (!discardStderrLine && line.length <= MAX_STDERR_CHARS) processLine(line, true)
+        discardStderrLine = false
+      }
+      if (stderrBuffer.length > MAX_STDERR_CHARS) {
+        stderrBuffer = ''
+        discardStderrLine = true
+      }
     })
     child.on('error', err => {
       activeChildren.delete(child)
@@ -518,6 +532,7 @@ export async function download(
         processLine(buffer)
         buffer = ''
       }
+      if (opts.reportStderrProgress && !discardStderrLine && stderrBuffer) processLine(stderrBuffer, true)
       if (signal?.aborted) {
         // cancelled on purpose — don't leave half-written files behind
         void removePartials(destinations)

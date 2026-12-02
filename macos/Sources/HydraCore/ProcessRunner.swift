@@ -11,13 +11,14 @@ public enum HydraError: LocalizedError {
 public enum ProcessRunner {
     public static func run(
         _ executable: URL, _ arguments: [String], timeout: TimeInterval,
+        onErrorLine: @escaping @Sendable (String) -> Void = { _ in },
         onLine: @escaping @Sendable (String) -> Void = { _ in }
     ) async throws -> Data {
         let job = Job()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 DispatchQueue.global(qos: .userInitiated).async {
-                    do { continuation.resume(returning: try job.run(executable, arguments, timeout, onLine)) }
+                    do { continuation.resume(returning: try job.run(executable, arguments, timeout, onLine, onErrorLine)) }
                     catch { continuation.resume(throwing: error) }
                 }
             }
@@ -46,7 +47,8 @@ public enum ProcessRunner {
         }
 
         func run(_ executable: URL, _ args: [String], _ timeout: TimeInterval,
-                 _ onLine: @escaping @Sendable (String) -> Void) throws -> Data {
+                 _ onLine: @escaping @Sendable (String) -> Void,
+                 _ onErrorLine: @escaping @Sendable (String) -> Void) throws -> Data {
             let stdout = Pipe(), stderr = Pipe()
             let outWrite = stdout.fileHandleForWriting, errWrite = stderr.fileHandleForWriting
             var attributes: posix_spawnattr_t?
@@ -94,7 +96,7 @@ public enum ProcessRunner {
             group.enter()
             DispatchQueue.global(qos: .utility).async {
                 self.drain(stderr.fileHandleForReading, capture: err, maximum: 64 * 1024,
-                           tail: true, onLine: { _ in })
+                           tail: true, onLine: onErrorLine)
                 group.leave()
             }
             // Drain both pipes before reaping. Keeping the leader unreaped also prevents its
@@ -133,22 +135,32 @@ public enum ProcessRunner {
                            onLine: @escaping @Sendable (String) -> Void) {
             defer { try? handle.close() }
             var line = Data()
+            var discardingLongLine = false
+            let maximumLine = 64 * 1024
             while let chunk = try? handle.read(upToCount: 32 * 1024), !chunk.isEmpty {
                 if tail {
                     capture.data.append(chunk)
                     if capture.data.count > maximum { capture.data.removeFirst(capture.data.count - maximum) }
                 } else if capture.data.count + chunk.count <= maximum {
                     capture.data.append(chunk)
-                    line.append(chunk)
-                    while let end = line.firstIndex(of: 10) {
-                        onLine(String(decoding: line[..<end], as: UTF8.self))
-                        line.removeSubrange(...end)
-                    }
                 } else {
                     stop(.overflow)
+                    continue
+                }
+                line.append(chunk)
+                while let end = line.firstIndex(of: 10) {
+                    if !discardingLongLine && line.distance(from: line.startIndex, to: end) <= maximumLine {
+                        onLine(String(decoding: line[..<end], as: UTF8.self))
+                    }
+                    discardingLongLine = false
+                    line.removeSubrange(...end)
+                }
+                if line.count > maximumLine {
+                    line.removeAll(keepingCapacity: true)
+                    discardingLongLine = true
                 }
             }
-            if !line.isEmpty { onLine(String(decoding: line, as: UTF8.self)) }
+            if !discardingLongLine && !line.isEmpty { onLine(String(decoding: line, as: UTF8.self)) }
         }
     }
 }

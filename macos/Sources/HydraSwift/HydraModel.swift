@@ -154,7 +154,7 @@ import HydraCore
             func displayBytes(_ value: Double) -> String {
                 ByteCountFormatter.string(fromByteCount: Int64(max(0, min(value, 1e17))), countStyle: .file)
             }
-            var parts: [String] = total == nil ? [displayBytes(bytes)] : []
+            var parts = ["скачано " + displayBytes(bytes)]
             if let speed { parts.append(displayBytes(speed) + "/с") }
             if let seconds, total != nil { parts.append("осталось \(Int(min(seconds.rounded(), 1e7))) с") }
             detail = parts.joined(separator: " · ")

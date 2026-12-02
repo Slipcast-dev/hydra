@@ -205,13 +205,18 @@ struct ContentView: View {
         card {
             Text(model.downloadTitle).fontWeight(.semibold).lineLimit(1)
             HStack(spacing: 10) {
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(ui.bg)
-                        Capsule().fill(ui.accent).frame(width: proxy.size.width * CGFloat(model.progress ?? 0))
-                    }.overlay { Capsule().strokeBorder(ui.border, lineWidth: 1) }
-                }.frame(height: 8)
-                Text(model.progress.map { "\(Int(($0 * 100).rounded()))%" } ?? (model.detail.isEmpty ? "0%" : "…"))
+                if let progress = model.progress {
+                    GeometryReader { proxy in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(ui.bg)
+                            Capsule().fill(ui.accent).frame(width: proxy.size.width * CGFloat(progress))
+                        }.overlay { Capsule().strokeBorder(ui.border, lineWidth: 1) }
+                    }.frame(height: 8)
+                } else {
+                    ProgressView().progressViewStyle(.linear).tint(ui.accent)
+                        .frame(maxWidth: .infinity).accessibilityLabel("Загрузка")
+                }
+                Text(model.progress.map { "\(Int(($0 * 100).rounded()))%" } ?? "…")
                     .font(.system(size: 12, design: .monospaced)).monospacedDigit().frame(minWidth: 38, alignment: .trailing)
             }
             HStack(spacing: 8) {

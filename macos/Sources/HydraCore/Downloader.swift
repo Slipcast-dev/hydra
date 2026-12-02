@@ -159,17 +159,17 @@ public struct Downloader: Sendable {
             try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: info.path)
             do {
                 data = try await ProcessRunner.run(ytDlp, arguments + ["--load-info-json", info.path],
-                                                   timeout: 3 * 60 * 60, onLine: receive)
+                                                   timeout: 3 * 60 * 60, onErrorLine: receive, onLine: receive)
             } catch {
                 try Task.checkCancellation()
                 let message = error.localizedDescription.lowercased()
                 guard message.contains("403") || message.contains("410") || message.contains("expired") else { throw error }
                 data = try await ProcessRunner.run(ytDlp, arguments + ["--", url.absoluteString],
-                                                   timeout: 3 * 60 * 60, onLine: receive)
+                                                   timeout: 3 * 60 * 60, onErrorLine: receive, onLine: receive)
             }
         } else {
             data = try await ProcessRunner.run(ytDlp, arguments + ["--", url.absoluteString],
-                                               timeout: 3 * 60 * 60, onLine: receive)
+                                               timeout: 3 * 60 * 60, onErrorLine: receive, onLine: receive)
         }
         try Task.checkCancellation()
         let markers = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline)

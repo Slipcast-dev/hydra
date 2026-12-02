@@ -446,7 +446,7 @@ function registerIpcHandlers() {
         },
       }
 
-      const base = {ytdlp, ffmpegLocation, url, choice, outDir}
+      const base = {ytdlp, ffmpegLocation, url, choice, outDir, reportStderrProgress: true}
       let filepath: string
       if (infoJsonPath) {
         try {
